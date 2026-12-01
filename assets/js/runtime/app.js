@@ -218,7 +218,7 @@ function syncService(sc, sec, m) {
   const hb = $('[data-svc="hint"]', sec);
   if (hb) {
     const n = m.hintList.length;
-    hb.classList.toggle('on', m.hint < n);
+    hb.classList.toggle('on', m.hint < n && !isReady(sc, m));
     hb.textContent = t('ui.hint').replace('{n}', String(Math.min(m.hint + 1, n))).replace('{m}', String(n));
   }
   if (sc.solution && (m.hint >= 2 || m.fails >= 2)) m.solveShown = true;

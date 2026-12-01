@@ -120,6 +120,7 @@ export function init({ t, SC, M, sectionOf, isReady, cur: at }) {
     wasReady = ready;
   }
   document.addEventListener('gt-hp', (e) => (e.detail ? move(e.detail) : screen()));
+  document.addEventListener('gt-hp', (e) => { if (!e.detail) return; setTimeout(() => { const g = document.querySelector('.screen.on .tap.pulse:not(.used)'); if (!g) return; const r = g.getBoundingClientRect(); if (r.bottom < 60 || r.top > innerHeight - 40) g.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }, 1400); });
   for (const el of document.querySelectorAll('[data-miss]:not([data-gridline])')) new MutationObserver(() => { if (el.textContent.trim() && el.closest('.screen.on')) move({ ok: false }); }).observe(el, { childList: true, characterData: true, subtree: true });
   screen(); idle(); awake();
 }

@@ -4,9 +4,9 @@ import * as G from '../engine/git-sim.js';
 export const TAB_W = 150;
 export function editorTab(x, F, spec, t) {
   const tb = spec.tab || {}, y = F - 118, w = TAB_W - 6;
-  let g = SK(`M${x + 2} ${y + 28} V${y + 6} Q${x + 2} ${y} ${x + 8} ${y} H${x + 118} Q${x + 124} ${y} ${x + 124} ${y + 6} V${y + 28}`, K.paper, W2) +
+  let g = SK(`M${x + 2} ${y + 28} V${y + 6} Q${x + 2} ${y} ${x + 8} ${y} H${x + 138} Q${x + 144} ${y} ${x + 144} ${y + 6} V${y + 28}`, K.paper, W2) +
     MT(x + 12, y + 21, tb.file || '', 18);
-  if (tb.dirty) g += `<g class="ev fade"><circle cx="${x + 112}" cy="${y + 14}" r="6" style="fill:${K.ink}"/></g>`;
+  if (tb.dirty) g += `<g class="ev fade"><circle cx="${x + 130}" cy="${y + 14}" r="6" style="fill:${K.ink}"/></g>`;
   g += SK(rr(x + 2, y + 28, w, 82, 6), K.paper, W2) +
     LN(`M${x + 12} ${y + 48} H${x + 112} M${x + 12} ${y + 66} H${x + 126} M${x + 12} ${y + 84} H${x + 96}`, K.mute, W3);
   if (tb.dirty) g += LN(`M${x + 12} ${y + 100} H${x + 120}`, K.ink, W2);

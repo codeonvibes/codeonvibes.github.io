@@ -201,7 +201,8 @@ function syncService(sc, sec, m) {
     if (!def) return;
     if (def.once) b.disabled = m.done.includes('act:' + def.id);
     if (sc.exclusive) b.disabled = m.done.some((k) => k.startsWith('act:'));
-    if (def.requires && !b.classList.contains('say-line')) { b.disabled = b.disabled || !m.done.includes('act:' + def.requires); if (b.dataset.kindLater) b.classList.toggle(b.dataset.kindLater, !b.disabled); }
+    if (sc.exclusive) b.classList.toggle('chosen', m.done.includes('act:' + def.id));
+    if (def.requires && !b.classList.contains('say-line')) { b.disabled = b.disabled || !m.done.includes('act:' + def.requires); if (b.dataset.kindLater) b.classList.toggle(b.dataset.kindLater, !b.disabled); if (def.hideUntil) b.hidden = b.disabled; }
     if (b.classList.contains('say-line')) b.classList.toggle('on', m.done.includes('act:' + def.id));
     if (def.once) b.classList.toggle('done', m.done.includes('act:' + def.id));
     else if (!def.kind && !b.classList.contains('say-line')) b.setAttribute('aria-pressed', String(m.done.includes('act:' + def.id)));
@@ -218,7 +219,7 @@ function doMove(sc, sec, m, key, def0, { solved = false } = {}) {
   if (def0?.cases) {
     const mk = m.worlds[def0.marksWorld]?.marks || {};
     const c = def0.cases.find((x) => Object.entries(x.when || {}).every(([k, v]) => !!mk[k] === v));
-    if (!c) return;
+    if (!c) { if (def0.noCase || sc.miss) UX.miss(sec, t(def0.noCase || sc.miss)); return; }
     def = { ...def0, ...c, id: def0.id }; ck = key + ':' + c.id;
   }
   m.stack.push({ worlds: JSON.parse(JSON.stringify(m.worlds)), done: [...m.done], won: !!m.won });
@@ -371,7 +372,7 @@ function give(sc, sec, m, { solved = false } = {}) {
   const set = Object.fromEntries(R.worlds.map((w) => [w, w === R.hero ? { state: oc.state, hero } : { state: oc.state }]));
   drawSlots(sc, sec, m);
   $$('[data-outcome]', sec).forEach((el) => el.classList.remove('on'));
-  run(sec, () => { applySet(sec, m, set); if (oc.set) applySet(sec, m, oc.set); drawSlots(sc, sec, m); if (solved && oc.second) secondMove(sc, sec, m, { solved }); }, 1200);
+  run(sec, () => { applySet(sec, m, set); if (oc.set) applySet(sec, m, oc.set); drawSlots(sc, sec, m); if (solved && oc.second) secondMove(sc, sec, m, { solved }); const oe = $(`[data-outcome="${oc.id}"]`, sec); if (oe) oe.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' }); }, 1200); /* 01.12 плейтест: ответ агента - в поле зрения */
   track('give', { screen: sc.id, outcome: oc.id, win, solved });
 }
 function secondMove(sc, sec, m, { solved = false } = {}) {
@@ -502,6 +503,7 @@ function onClick(e) {
   if (!sec.contains(e.target)) return;
   const off = e.target.closest('[aria-disabled="true"][data-miss-text]');
   if (off) { UX.miss(sec, off.dataset.missText); return; }
+  if (e.target.closest('[data-tap], [data-act], [data-bet], [data-pick], [data-give]')) { const mo = sec.querySelector('[data-miss]'); if (mo && !mo.matches('[data-gridline]')) mo.textContent = ''; }
   const pick = e.target.closest('[data-pick]');
   if (pick) { const [g, id] = pick.dataset.pick.split(':'); answer(sc, sec, m, g, id); return; }
   if (e.target.closest('[data-check-skip]') && sc.mode === 'check') {

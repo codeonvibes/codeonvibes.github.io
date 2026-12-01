@@ -179,7 +179,8 @@ export function mergeFiles(spec, state, t, opt = {}) {
   const L = spec.mfiles?.rows || {};
   const li = rows.map((r) => { const [f, ...rest] = (L[r.path] ? t(L[r.path]) : r.path).split(' - ');
     return `<li class="mf${r.hot ? ' hot' : ''}"><b class="mf-c">${esc(r.code)}</b><code>${esc(f)}</code>${rest.length ? ` <span>- ${esc(rest.join(' - '))}</span>` : ''}</li>`; }).join('');
-  return `<div class="strip mfl sk" role="group" aria-label="${esc(opt.aria || '')}"><ul>${li}</ul></div>`;
+  const lg = spec.mfiles?.legend ? `<p class="mf-lg">${esc(t(spec.mfiles.legend))}</p>` : '';
+  return `<div class="strip mfl sk" role="group" aria-label="${esc(opt.aria || '')}"><ul>${li}</ul>${lg}</div>`;
 }
 
 Object.assign(PARTS, { mgraph: mgraphView, pagemini: pageView, pair: (s, st, t, o) => pairView(s, t, o), conflict: conflictView, mfiles: mergeFiles });

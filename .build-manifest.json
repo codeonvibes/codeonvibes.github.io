@@ -23,6 +23,7 @@
   "assets/js/ds/parts/keys.js",
   "assets/js/ds/parts/merge.js",
   "assets/js/ds/parts/places.js",
+  "assets/js/ds/parts/tour.js",
   "assets/js/ds/parts/vetka.js",
   "assets/js/ds/props.js",
   "assets/js/ds/reflog.js",

@@ -1,2 +1,5 @@
+# codeonvibes.github.io: корень управляет всем хостом. Чужие проекты не закрываем, ботов (в том числе AI-ассистентов) не блокируем.
 User-agent: *
 Allow: /
+
+Sitemap: https://codeonvibes.github.io/sitemap.xml

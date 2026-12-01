@@ -1,11 +1,5 @@
-// Герои D2 "Чернила" (порт концепт/стили/D2-герои.html v3, без Славы, Рустама и клиентов).
-// Поза = набор параметров, не новый рисунок. Начало координат - стопы, рост ~200 единиц.
-//   coder(поза, {type, boil, turn})  - вайбкодер и типажи привычек (type: base | nosave | every | copier | checkpoint)
-//   agent(состояние, {boil, turn})   - агент: окно терминала с оранжевой шапкой, ручки, ножки, провод
-// Реакция (класс r-*) проигрывается один раз, когда на группу ставят .go (motion.css). Покой - только моргание.
 import { K, W1, W2, W3, f1, pt, P, PN, H, FI, CI, EL, lineGroup, QM, SWEAT, SK, rr } from './svg.js';
 
-// ---------- рука-капсула по 2 или 3 точкам и варежка ----------
 function nrm(a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1; return [-dy / l, dx / l]; }
 const off = (p, n, r) => [p[0] + n[0] * r, p[1] + n[1] * r];
 function limbD(pts, r) {
@@ -25,7 +19,6 @@ function mitten(p, prev, thumb = 1) {
 }
 const arm = (pts, r = 5, fill = K.fill, thumb = 1) => P(limbD(pts, r), fill, K.ink, W2) + mitten(pts[pts.length - 1], pts[pts.length - 2], thumb);
 
-// ---------- лица ----------
 function brows(type, x1, x2, y) {
   switch (type) {
     case undefined: case '': return '';
@@ -50,7 +43,6 @@ function mouth(type, x, y) {
     default: return P(`M${x - 8} ${y} Q${x + 1} ${y + 8} ${x + 9} ${y - 1}`, 'none', K.ink, W2);
   }
 }
-// глаза вайбкодера: точка с бликом, правый чуть выше и крупнее
 function coderEyes(type, x1, x2, y) {
   const dot = (x, yy, k) => `<ellipse cx="${x}" cy="${yy}" rx="${f1(3.8 * k)}" ry="${f1(5 * k)}" style="fill:${K.ink}"/><circle cx="${x + 1.3}" cy="${yy - 1.8}" r="1.3" style="fill:${K.paper}"/>`;
   switch (type) {
@@ -61,9 +53,6 @@ function coderEyes(type, x1, x2, y) {
   }
 }
 
-// ---------- вайбкодер ----------
-// Поза: наклон корпуса (линия действия), наклон головы, руки, стопы, лицо, не больше одного значка.
-// Румянца и искр нет ни у одной позы (РЕФЕРЕНСЫ-АНТИ-СЛОП.md, п.1-2; решение оркестратора 28.11).
 export const CODER_POSES = {
   calm: { lean: 2, head: -5, feet: [[-14, 0], [17, -1]], face: { eyes: 'dot', mouth: 'smile', brows: 'soft' },
     arms: [[[-28, -88], [-44, -66], [-38, -50]]], armsFront: [[[28, -88], [50, -76], [40, -64]]], mug: [46, -70] },
@@ -77,8 +66,6 @@ export const CODER_POSES = {
     arms: [[[-28, -88], [-46, -72], [-54, -58]]], armsFront: [[[28, -88], [58, -92], [84, -98]]], react: 'r-press' },
   relief: { lean: -6, head: -8, feet: [[-15, 0], [12, 0]], face: { eyes: 'calm', mouth: 'wavy', brows: 'soft' },
     arms: [[[-28, -88], [-42, -64], [-36, -46]]], armsTop: [[[28, -88], [60, -118], [22, -164]]] },
-  // глава 01 v2 (концепт/рисунки-ch01-v2/poses.js): squash - вечер пропал (01.6 шаг 3, 01.9 исходы 5-8);
-  // straight - выпрямился (01.9 победа, финал); stamped - нажал Commit, штемпель ударил (01.3), подскок в такт stampHit
   squash: { lean: -3, head: 7, feet: [[-11, 0], [13, -1]], face: { eyes: 'wide', mouth: 'frown', brows: 'worried' }, react: 'r-squash',
     armsTop: [[[-28, -88], [-54, -100], [-35, -122]], [[28, -88], [52, -108], [34, -130]]] },
   straight: { lean: -3, head: -5, feet: [[-19, 0], [18, -1]], face: { eyes: 'dot', mouth: 'wide', brows: 'up' }, react: 'r-straighten',
@@ -96,14 +83,14 @@ export const CODER_TYPES = {
   checkpoint: 'типаж "Чекпоинт": без капюшона, шире',
 };
 
-function folders() { // стопка папок финал_2: держит у груди
+function folders() {
   let g = '';
   [[-30, -78, -4], [-28, -70, 3], [-31, -62, -2]].forEach(([x, y, r]) => {
     g += `<g transform="rotate(${r} ${x + 30} ${y + 8})">` + P(`M${x} ${y} h18 l4 -5 h14 l2 5 h22 v18 h-60 Z`, K.paper, K.ink, W2) + `</g>`;
   });
   return g;
 }
-function checkBox(x, y) { // галочка Source Control под рукой
+function checkBox(x, y) {
   return SK(rr(x - 14, y - 14, 28, 28, 6), K.paper, W2) + P(`M${x - 8} ${y} l6 6 l11 -13`, 'none', K.main, W1);
 }
 
@@ -114,7 +101,7 @@ export function coder(pose = 'calm', opt = {}) {
   if (type === 'copier') { p.armsFront = [[[28, -88], [44, -70], [26, -66]]]; p.arms = [[[-28, -88], [-44, -72], [-28, -66]]]; p.armsTop = p0.armsTop && pose === 'panic' ? p0.armsTop : undefined; p.mug = null; }
   if (type === 'every' && (pose === 'calm' || pose === 'tea')) { p.armsFront = [[[28, -88], [54, -84], [70, -78]]]; p.mug = null; }
   const t = opt.turn || 0, fc = p.face, wide = type === 'checkpoint';
-  const bw = wide ? 42 : 32; // полуширина корпуса: "Чекпоинт" шире
+  const bw = wide ? 42 : 32;
   const legs = p.feet.map(([fx, fy], i) => {
     const hip = [i ? 11 : -11, -38];
     return P(limbD([hip, [fx * .55 + hip[0] * .45, -24], [fx, fy - 10]], 6), K.ink, K.ink, W2);
@@ -144,12 +131,11 @@ export function coder(pose = 'calm', opt = {}) {
     (fc.blush ? P(`M${t - 26} -128 l4 -7 M${t - 21} -128 l4 -7 M${t + 18} -129 l4 -7 M${t + 23} -129 l4 -7`, 'none', K.mute, W3) : '');
   const icon = p.icon === 'sweat' ? SWEAT(62, -138) : p.icon === 'q' ? QM(56, -206, 1.1) : '';
   const mug = p.mug ? `<g>${P(`M${p.mug[0] - 9} ${p.mug[1] - 12} H${p.mug[0] + 9} L${p.mug[0] + 8} ${p.mug[1] + 7} Q${p.mug[0]} ${p.mug[1] + 10} ${p.mug[0] - 8} ${p.mug[1] + 7} Z`, K.paper, K.ink, W2)}${P(`M${p.mug[0] + 9} ${p.mug[1] - 7} q8 0 8 6 q0 6 -8 6`, 'none', K.ink, W2)}${P(`M${p.mug[0] - 3} ${p.mug[1] - 18} q-4 -6 0 -11 M${p.mug[0] + 4} ${p.mug[1] - 18} q-4 -6 0 -11`, 'none', K.mute, W3)}</g>` : '';
-  const sx = wide ? (bw + 2) / 30 : 1; // плечи шире у "Чекпоинта"
+  const sx = wide ? (bw + 2) / 30 : 1;
   const shoulder = (a) => a.map(([x, y], i) => (i === 0 ? [x * sx, y] : [x + Math.sign(x) * (sx - 1) * 30, y]));
   const armsBack = (p.arms || []).map((a) => arm(shoulder(a))).join('');
   const armsFront = (p.armsFront || []).map((a) => arm(shoulder(a))).join('');
   const armsTop = (p.armsTop || []).map((a) => arm(shoulder(a))).join('');
-  // галочка "Перед каждым заданием" - под правой рукой, где бы рука ни была
   const hands = [...(p.armsFront || []), ...(p.armsTop || []), ...(p.arms || [])].map((a) => shoulder(a)[a.length - 1]);
   const rh = hands.sort((a, b) => b[0] - a[0])[0] || [70, -78];
   const prop = type === 'copier' ? folders() : type === 'every' ? checkBox(rh[0] + 12, rh[1] + 4) : '';
@@ -161,8 +147,6 @@ export function coder(pose = 'calm', opt = {}) {
     ${icon}</g></g>`;
 }
 
-// ---------- агент ----------
-// Вежливый, старательный, буквальный. Не злодей и не клоун: "уверен, а зря" из D2 убрано (канон, раздел 7).
 export const AGENT_STATES = {
   typing: { lean: 9, cursor: 1, face: { eyes: 'pix', mouth: 'flat', brows: 'focus', look: [6, 5] },
     arms: [[[-68, -72], [-84, -58], [-76, -44]], [[68, -72], [78, -54], [64, -44]]] },
@@ -174,7 +158,7 @@ export const AGENT_STATES = {
     arms: [[[-68, -76], [-98, -84], [-112, -104]], [[68, -76], [98, -84], [112, -104]]] },
   waiting: { lean: 0, cursor: 1, face: { eyes: 'pix', mouth: 'side', brows: 'focus' }, wide: 1,
     arms: [[[-68, -70], [-86, -60], [-68, -50]], [[68, -70], [84, -56], [76, -42]]] },
-  back: { lean: 3, face: null, back: 1, // спиной: курсор не мигает (экран 01.0)
+  back: { lean: 3, face: null, back: 1,
     arms: [[[-68, -70], [-80, -56], [-76, -44]], [[68, -70], [80, -56], [76, -44]]] },
 };
 function agentEyes(type, x1, x2, y) {
@@ -213,7 +197,6 @@ export function agent(state = 'waiting', opt = {}) {
     ${dots}${faceSvg}${prompt}${cursor}${icon}</g></g>`;
 }
 
-// spec-строка из контента: "coder:panic", "coder:calm:checkpoint", "agent:done:boil"
 export function heroSvg(spec) {
   const [kind, pose, ...rest] = spec.split(':');
   const opt = {};

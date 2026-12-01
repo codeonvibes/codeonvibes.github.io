@@ -1,5 +1,3 @@
-// Хаб v2: одна жёлтая кнопка с состоянием (СЦЕНАРИЙ-v2.md, таблица), полоса глав, ссылка карточки главы, "Мои фразы".
-// Без JS в HTML состояние "new". Всё читается из localStorage через progress.js: битое значение = "ничего нет", страница не падает.
 import { copyText } from './common.js';
 import { track } from './track.js';
 import { readDone, readPhrases, readChapter } from './progress.js';
@@ -22,13 +20,12 @@ function apply() {
     btn.innerHTML = T.btn.replace('{num}', s.next?.num ?? '').replace('{title}', s.next?.title ?? '');
     btn.href = s.name === 'started' ? ch.href + '#s-' + s.screen : s.name === 'next' ? s.next.href + '#s-' + s.next.start : s.name === 'allDone' ? T.href : start;
     btn.dataset.go = s.name === 'started' ? 'resume' : 'main';
-    if (s.name === 'allDone') delete btn.dataset.go;     // ссылка в канал: её считает tg_click, не hub_go
+    if (s.name === 'allDone') delete btn.dataset.go;
     line.textContent = T.line.replace('{k}', s.k).replace('{m}', s.m);
     line.hidden = !T.line;
     bar.hidden = !T.bar;
     if (T.bar) bar.querySelector('[data-hub-bar-fill]').style.width = `${Math.round(100 * s.k / s.m)}%`;
     quiet.innerHTML = T.quiet;
-    // "Начать сначала" / "ещё раз" - в главу с первого экрана, прогресс главы стирается при нажатии; "Отправить себе" - как в HTML
     if (s.name === 'started' || s.name === 'next' || s.name === 'allDone') {
       quiet.href = start;
       quiet.removeAttribute('data-save-tg');
@@ -40,7 +37,6 @@ function apply() {
       btn.addEventListener('click', () => track('resume_click', { screen: s.screen }));
     }
   }
-  // полоса глав и карточка каждой вышедшей главы: пройдена / начата (экран из её прогресса) / не начата
   for (const c of cfg.chapters) {
     const pr = c.id === ch.id ? progress : readChapter(c.id);
     const started = !done[c.id] && pr && pr.contentRev === c.rev && c.ids.includes(pr.screenId);
@@ -55,7 +51,6 @@ function apply() {
   phrases();
 }
 
-// "Мои фразы": шаблоны в HTML, в localStorage только id глав
 function phrases() {
   const sec = root.querySelector('[data-phrases]'), list = sec.querySelector('[data-ph-list]');
   const items = readPhrases().map((p) => sec.querySelector(`template[data-ph-tpl="${p.ch}"]`)).filter(Boolean);
@@ -63,17 +58,16 @@ function phrases() {
   for (const tpl of items) list.append(tpl.content.cloneNode(true));
   list.hidden = false;
   sec.querySelector('[data-ph-empty]').hidden = true;
-  root.classList.add('has-phrases');   // телефон: блок фраз поднимается сразу после первого экрана
+  root.classList.add('has-phrases');
   list.querySelectorAll('.ph').forEach((li) => {
     const text = li.querySelector('[data-phrase]'), more = li.querySelector('[data-ph-more]');
-    // "Полностью" нужна, только если фраза не влезла в 3 строки
     requestAnimationFrame(() => { more.hidden = text.scrollHeight <= text.clientHeight + 1; });
     more.addEventListener('click', () => { const open = li.classList.toggle('open'); more.setAttribute('aria-expanded', String(open)); });
     li.querySelector('[data-ph-copy]').addEventListener('click', async () => {
       const out = li.querySelector('[data-copy-out]');
       const ok = await copyText(text.textContent, text);
       out.textContent = ok ? out.dataset.ok : matchMedia('(pointer: coarse)').matches ? out.dataset.failPhone : out.dataset.failDesk;
-      track('copy_phrase', { ok });   // место (hub) видно по странице запроса "/"
+      track('copy_phrase', { ok });
     });
   });
 }
@@ -83,8 +77,7 @@ if (root && cfg) { try { apply(); } catch (e) { /* хаб без JS-состоя
 document.addEventListener('click', (e) => {
   const a = e.target.closest && e.target.closest('a');
   if (!a || !root?.contains(a)) return;
-  if (a.dataset.restart) { try { sessionStorage.setItem('gt:restart', `gt:v1:${a.dataset.restart}`); } catch (err) { /* приватный режим */ } }   // стирает сама глава после первого действия (app.js)
+  if (a.dataset.restart) { try { sessionStorage.setItem('gt:restart', `gt:v1:${a.dataset.restart}`); } catch (err) { /* приватный режим */ } }
   if (a.dataset.go) track('hub_go', { place: a.dataset.go });
 });
-// hook_pick карточек "Было такое?" считает page.js (общий для хаба и /stop/), здесь не дублируем
 document.querySelectorAll('[data-save-tg]').forEach((a) => a.addEventListener('click', () => { if (a.hasAttribute('data-save-tg')) track('save_tg', { place: 'hub' }); }));

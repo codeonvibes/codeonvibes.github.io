@@ -1,18 +1,19 @@
-// Интерактив главы (v2). Текст уже в HTML; здесь: показ одного экрана по #s-<id>, ставка, ходы, шаги, плитки,
-// перерисовка сцены из состояния движка, реакции героев, прогресс и "прошёл сам".
-// Правила (qa/QA-ПЛАН.md): addEventListener, а не onclick; интерактивные элементы не пересоздаются (innerHTML только у SVG сцены,
-// фокус возвращается); состояние экрана собирается из данных главы, а не из истории ходов; pushState на экран, replaceState на шаг.
 import { worldStrip, laptop, siteOf } from '../ds/scene.js';
 import { isWin, erased, outcomeFor } from './rules.js';
 import { track, hit } from './track.js';
 import { store, initTheme, initMenu, initBanner, copyText } from './common.js';
 import { markDone } from './progress.js';
+import * as UX from './ux.js';
+import { makeEnvelope } from './envelope.js';
+import { popLines } from './commit-pop.js';
+import * as HB from './habit.js';
 
-const D = JSON.parse(document.getElementById('gt-data').textContent);
+const GD = document.getElementById('gt-data');
+const D = GD.dataset.src ? await (await fetch(GD.dataset.src)).json() : JSON.parse(GD.textContent);
+if (D.js) await import(D.js);
 const t = (id) => (id in D.strings ? D.strings[id] : id);
 const SC = new Map(D.screens.map((s) => [s.id, s]));
 const ORDER = D.screens.map((s) => s.id);
-// свой якорь экрана (proverka: #proverka); #s-<id> работает для всех экранов
 const ANCHOR = Object.fromEntries(D.screens.filter((s) => s.anchor).map((s) => [s.id, s.anchor]));
 const BY_ANCHOR = Object.fromEntries(Object.entries(ANCHOR).map(([id, a]) => [a, id]));
 const hashOf = (id) => '#' + (ANCHOR[id] || 's-' + id);
@@ -23,41 +24,37 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const memo = {};
 let cur = null, busy = null, blinkTimer = 0, idleTimer = 0;
 
-// ---------- прогресс: gt:v1:ch01 = {schema, contentRev, screenId, bet, clean, grid, short, ask, check, own} ----------
-// check - первый ответ на proverka (A/B/C), own - первый ответ "Своими словами" на финале; оба - чтобы check_answer ушёл один раз
 let P = store.get(KEY);
 if (!P || typeof P !== 'object' || Array.isArray(P) || P.schema !== 1 || P.contentRev !== D.contentRev) P = { schema: 1, contentRev: D.contentRev, screenId: null, bet: null, clean: null, grid: '', short: null, ask: null, check: null, own: null, grids: {} };
-// "Начать сначала" с хаба (плейтест 29.11): хаб ставит метку в sessionStorage, а не стирает прогресс. Глава стартует с чистого P в памяти,
-// но в localStorage пишет только после первого действия человека: промах пальцем и "назад" на хаб не теряют место в главе.
 let hold = false;
 try { if (sessionStorage.getItem('gt:restart') === KEY) { sessionStorage.removeItem('gt:restart'); hold = true; P = { schema: 1, contentRev: D.contentRev, screenId: null, bet: null, clean: null, grid: '', short: null, ask: null, check: null, own: null, grids: {} }; } } catch (e) { /* приватный режим */ }
 if (hold) { const go = (e) => { if (e.type === 'keydown' && !['Enter', ' '].includes(e.key)) return; hold = false; store.set(KEY, P); removeEventListener('click', go, true); removeEventListener('keydown', go, true); }; addEventListener('click', go, true); addEventListener('keydown', go, true); }
 const save = () => { if (!hold) store.set(KEY, P); };
-const BET = D.screens.find((s) => s.mode === 'bet');   // экран ставки главы (01: stavka, 03: gotovo)
+const BET = D.screens.find((s) => s.mode === 'bet');
 const betLabel = (b) => { const o = BET?.options.find((x) => x.id === b); return o ? t(o.label) : ''; };
+const ENV = makeEnvelope({ D, t, getP: () => P, save: () => save(), track, reduced });
 
-// ---------- состояние экрана ----------
 function fresh(sc) {
   const worlds = {};
   for (const w of sc.scene?.worlds || []) worlds[w.id] = { ...w };
-  return { worlds, done: [], step: 0, hint: 0, hintList: sc.hints || [], fill: [], stack: [], outcome: null, fails: 0, solved: false };
+  return { worlds, done: [], step: 0, hint: 0, hintList: sc.hints || [], fill: (sc.slots || []).map((s) => (s.fixed ? s.tiles[0].id : null)), stack: [], outcome: null, fails: 0, solved: false };
 }
 const M = (id) => (memo[id] ||= fresh(SC.get(id)));
 const sectionOf = (id) => document.getElementById('s-' + id);
 
-// ---------- сцена ----------
 function drawWorld(sec, w, react = false) {
   const fig = $(`[data-world="${w.id}"]`, sec);
   if (!fig) return;
-  fig.hidden = !!w.hidden;          // и у строки-мира: она может появиться после хода (03.5)
+  fig.hidden = !!w.hidden;
   if (w.lineOnly) return;
   const line = $('.line', fig);
   if (line) { line.hidden = !w.line; if (w.line) line.textContent = t(w.line); }
-  const st = D.states[w.state];
+  const st = w.liveState || D.states[w.state];
   const focused = fig.contains(document.activeElement) ? document.activeElement.dataset?.tap : null;
   const svg = worldStrip({ ...w, labels: D.labels, word: w.word ? t(w.word) : '' }, st, t, { focus: w.focus, aria: w.title ? t(w.title) : '', states: D.states });
-  $('.strip', fig).outerHTML = svg; // svg.strip или div.strip (diff строками - HTML)
-  if (focused) $(`[data-tap="${focused}"]`, fig)?.focus();
+  $('.strip', fig).outerHTML = svg;
+  if (focused) ($(`[data-tap="${focused}"]`, fig) || $('h2', sec))?.focus();
+  if (!fig.hidden) UX.marks(fig);
   if (react && !reduced()) requestAnimationFrame(() => $$('.hero[data-react]:not([data-react=""]), .ev', fig).forEach((h) => h.classList.add('go')));
 }
 function applySet(sec, m, set, react = true) {
@@ -69,14 +66,12 @@ function applySet(sec, m, set, react = true) {
   }
   syncN(sec, m);
 }
-// сетка сцены по числу видимых миров: скрытый мир не держит пустую колонку (01.2 до тапа, proverka до ответа)
 function syncN(sec, m) {
   const scn = $('.scene', sec);
   if (scn) scn.className = scn.className.replace(/\bn\d\b/, 'n' + Object.values(m.worlds).filter((w) => !w.hidden && !w.lineOnly && !w.duo && !w.wide).length);
 }
 const redrawAll = (sec, m) => { Object.values(m.worlds).forEach((w) => drawWorld(sec, w)); syncN(sec, m); };
 
-// ---------- адрес: #s-<id> или #s-<id>&b=<ставка друга> ----------
 function parseHash(h) {
   const a = /^#([a-z0-9-]+)$/.exec(h || '');
   if (a && BY_ANCHOR[a[1]]) return { id: BY_ANCHOR[a[1]], friend: null };
@@ -93,10 +88,8 @@ function show(id, { push = false, focus = true } = {}) {
   $$('.screen').forEach((s) => { const on = s.dataset.screen === id; s.classList.toggle('on', on); s.classList.toggle('live', on); s.classList.toggle('offscreen', !on); });
   cur = id;
   const sc = SC.get(id), sec = sectionOf(id);
-  // вход на 01.9 (и перезагрузка): отметка и сетка ходов считаются заново с этого экрана; "прошёл сам" появится только после первой фразы
-  // "прошёл сам" по фразе считается только в главе со словом вечера (01); в главе 03 его ставят ходы 03.5 и 03.7 (screen.clean)
-  if (sc.mode === 'tiles' && !memo[id]) { if (D.eveningWord) P.clean = null; P.grid = ''; P.short = null; save(); }
-  if (sc.grid && !memo[id]) { (P.grids ||= {})[sc.grid.key] = ''; save(); } // сетка экрана (03.5 "Строка") считается заново с входа
+  if (sc.mode === 'tiles' && !memo[id]) { if (D.eveningWord || sc.cleanReset) P.clean = null; P.grid = ''; P.short = null; P.won = false; save(); }
+  if (sc.grid && !memo[id]) { (P.grids ||= {})[sc.grid.key] = ''; save(); }
   const m = M(id);
   enter(sc, sec, m);
   const i = ORDER.indexOf(id);
@@ -113,21 +106,24 @@ function show(id, { push = false, focus = true } = {}) {
 }
 
 function enter(sc, sec, m) {
-  // тексты по ставке
+  m._quiet = true;
   $$('[data-bettext]', sec).forEach((p) => {
-    const k = p.dataset.bettext;
-    p.hidden = !(k === 'none' ? !P.bet || (sc.betText.A && P.bet !== 'A') : k === 'bet' ? !!P.bet : P.bet === k);
+    const k = p.dataset.bettext, bv = P[sc.betOf || 'bet'];
+    const bt = sc.betText || {};
+    p.hidden = !(k === 'none' ? !bv || (!(bv in bt) && !('bet' in bt)) : k === 'bet' ? !!bv : bv === k);
   });
   $$('[data-fill="bet"]', sec).forEach((s) => { s.textContent = betLabel(P.bet); });
   $$('[data-utm]', sec).forEach((p) => { p.hidden = new URLSearchParams(location.search).get('utm_source') !== p.dataset.utm; });
   $$('[data-entry]', sec).forEach((p) => { const [k, v] = p.dataset.entry.split('='); p.hidden = new URLSearchParams(location.search).get(k) !== v; });
-  if (sc.mode === 'bet' && P.bet) { if (!m.done.includes('bet')) m.done.push('bet'); markBet(sec); }
+  if (sc.mode === 'bet' && P[sc.betKey || 'bet']) { if (!m.done.includes('bet')) m.done.push('bet'); markBet(sec, sc.betKey); }
+  ENV.enter(sc, m);
   if (sc.mode === 'final') {
-    $$('[data-pass]', sec).forEach((p) => { p.hidden = p.dataset.pass !== P.clean; });
-    markDone(D.id); // gt:v1:done и gt:v1:phrases: отдельные ключи, переживают сброс прогресса главы при новой contentRev
+    const pk = sc.pass?.none && !P.won ? 'none' : P.clean;
+    $$('[data-pass]', sec).forEach((p) => { p.hidden = p.dataset.pass !== pk; });
+    markDone(D.id);
   }
   if (sc.mode === 'result') fillResult(sc, sec);
-  // proverka: первый ответ лежит в прогрессе - экран собирается отвеченным (событие повторно не шлётся)
+  if (sc.habit || sc.card?.habit) HB.sync(sec);
   if (sc.mode === 'check' && P.check && !m.done.length) answer(sc, sec, m, 'check', P.check, { silent: true });
   const anchor = $('[data-sc-anchor]', sec);
   if (anchor) requestAnimationFrame(() => { const b = $('[data-sc-right] [data-act]', sec); anchor.hidden = !b || m.done.length > 0 || b.getBoundingClientRect().top < innerHeight - 40; });
@@ -137,24 +133,25 @@ function enter(sc, sec, m) {
   redrawAll(sec, m);
   if (sc.mode === 'steps') setStep(sc, sec, m, m.step, { silent: true });
   syncService(sc, sec, m);
+  m._quiet = false;
 }
 
-// ---------- блокировка на время прогона агента ----------
 function run(sec, end, ms) {
   finish();
   if (reduced()) { end(); return; }
   sec.classList.add('busy');
   busy = { end, timer: setTimeout(finish, ms) };
 }
-function finish() { // "Шаг назад" посреди анимации - сразу конечный кадр
+function finish() {
   if (!busy) return;
   const b = busy; busy = null; clearTimeout(b.timer);
   $$('.screen.busy').forEach((s) => s.classList.remove('busy'));
   b.end();
 }
 
-// ---------- что видно после хода; служебные кнопки по шагу ----------
+const afterAllOn = (sc, m) => !!sc.afterAll && sc.afterAll.keys.filter((x) => m.done.includes(x)).length >= (sc.afterAll.min || sc.afterAll.keys.length);
 function isReady(sc, m) {
+  if (sc.done === 'afterAll') return afterAllOn(sc, m);
   if (sc.mode === 'bet') return m.done.includes('bet');
   if (sc.mode === 'steps') return m.step >= sc.steps.length - 1;
   if (sc.mode === 'tiles') return !!(m.outcome && m.outcome.win);
@@ -167,28 +164,31 @@ function isReady(sc, m) {
   return true;
 }
 function syncService(sc, sec, m) {
+  ENV.sync(sc, m);
   const moved = m.done.length > 0 || m.step > 0 || m.fill.some(Boolean) || !!m.outcome;
   $('[data-svc="back"]', sec)?.classList.toggle('on', moved);
   const hb = $('[data-svc="hint"]', sec);
   if (hb) {
     const n = m.hintList.length;
-    hb.classList.toggle('on', m.hint < n);   // после 3 из 3 гаснет
+    hb.classList.toggle('on', m.hint < n);
     hb.textContent = t('ui.hint').replace('{n}', String(Math.min(m.hint + 1, n))).replace('{m}', String(n));
   }
-  if (sc.solution && (m.hint >= 2 || m.fails >= 2)) m.solveShown = true;   // показали один раз - остаётся до победы
+  if (sc.solution && (m.hint >= 2 || m.fails >= 2)) m.solveShown = true;
   $('[data-svc="solve"]', sec)?.classList.toggle('on', !!sc.solution && !!m.solveShown && !(m.outcome && m.outcome.win) && !m.won);
   const ready = isReady(sc, m);
   $$('[data-teaser]', sec).forEach((a) => a.classList.toggle('wait', !ready));
   $$('[data-skip]', sec).forEach((a) => a.classList.toggle('on', !ready));
-  // lastReact (06.2): видна реакция только последнего хода, новая заменяет прежнюю; afterAll - вывод после всех ходов списка
   const moves = m.done.filter((k) => /^(tap|act):/.test(k)), last = moves[moves.length - 1];
   $$('[data-after]', sec).forEach((el) => {
     const k = el.dataset.after;
-    let on = k === 'any' ? (sc.afterAny?.acts || []).some((a) => m.done.includes('act:' + a)) : k === 'all' ? (sc.afterAll?.keys || []).every((x) => m.done.includes(x)) : m.done.includes(k);
+    let on = k === 'any' ? (sc.afterAny?.acts || []).some((a) => m.done.includes('act:' + a)) || (sc.afterAny?.taps || []).some((a) => m.done.includes('tap:' + a)) : k === 'all' ? afterAllOn(sc, m) : m.done.includes(k);
     if (sc.lastReact && on && /^(tap|act):/.test(k) && k !== last && !(last || '').startsWith(k + ':')) on = false;
+    if (on && el.dataset.betOnly && el.dataset.betOnly !== P[sc.betOf || 'bet']) on = false;
+    if (on && el.dataset.until && m.done.includes(el.dataset.until)) on = false;
     el.classList.toggle('on', on);
   });
-  if (sc.sc) { // 01.3: правая панель после Commit - из состояния B: строк нет, "изменений нет", поле сообщения пустое (перерисовка на месте)
+  $$('[data-until]', sec).forEach((el) => { el.hidden = m.done.includes(el.dataset.until); });
+  if (sc.sc) {
     const done = m.done.includes('act:commit'), right = $('[data-sc-right]', sec);
     if (right) {
       $$('[data-sc-row]', right).forEach((r) => { r.hidden = done; });
@@ -200,16 +200,20 @@ function syncService(sc, sec, m) {
     const def = (sc.acts || []).find((a) => a.id === b.dataset.act);
     if (!def) return;
     if (def.once) b.disabled = m.done.includes('act:' + def.id);
-    if (sc.exclusive) b.disabled = m.done.some((k) => k.startsWith('act:')); // 03.7: один ход из трёх, другой - после "Шаг назад"
+    if (sc.exclusive) b.disabled = m.done.some((k) => k.startsWith('act:'));
+    if (def.requires && !b.classList.contains('say-line')) { b.disabled = b.disabled || !m.done.includes('act:' + def.requires); if (b.dataset.kindLater) b.classList.toggle(b.dataset.kindLater, !b.disabled); }
     if (b.classList.contains('say-line')) b.classList.toggle('on', m.done.includes('act:' + def.id));
+    if (def.once) b.classList.toggle('done', m.done.includes('act:' + def.id));
+    else if (!def.kind && !b.classList.contains('say-line')) b.setAttribute('aria-pressed', String(m.done.includes('act:' + def.id)));
   });
+  UX.spent(sec, m, ready || !!m.outcome?.win || !!m.won);
+  UX.reveal(sec, m, m._quiet);
 }
 
-// ---------- ход ----------
 function doMove(sc, sec, m, key, def0, { solved = false } = {}) {
+  if (def0?.again && m.done.includes(key) && !m.done.includes(key + ':2')) { key += ':2'; def0 = { ...def0, ...def0.again, id: def0.id }; }
   if (busy || m.done.includes(key)) return;
   if (def0?.requires && !m.done.includes('act:' + def0.requires)) return;
-  // cases (06.8): исход хода по отметкам мира (какие строки плана остановлены) - первый подходящий случай
   let def = def0, ck = null;
   if (def0?.cases) {
     const mk = m.worlds[def0.marksWorld]?.marks || {};
@@ -220,26 +224,23 @@ function doMove(sc, sec, m, key, def0, { solved = false } = {}) {
   m.stack.push({ worlds: JSON.parse(JSON.stringify(m.worlds)), done: [...m.done], won: !!m.won });
   m.done.push(key);
   if (ck) m.done.push(ck);
-  // "прошёл сам" на ходах (глава 03): первый ход экрана с clean ставит отметку; ход erase (в коммит ушло без нужной строки) её снимает,
-  // "Шаг назад" её не возвращает; решение от тренажёра - "подсказал тренажёр"
   if (sc.clean) {
     if (P.clean == null) P.clean = 'self';
     if (def?.erase) P.clean = 'erased';
     else if (solved && P.clean !== 'erased') P.clean = 'solved';
     save();
   }
-  // сетка экрана (03.5): каждый тап-цель до находки дописывает свой знак; после находки не считается
-  // grid.first (06): у экрана один знак - за первый ход
   if (sc.grid && def?.grid && !(sc.grid.first && (P.grids || {})[sc.grid.key]) && (sc.grid.first || key === sc.grid.stop || !m.done.includes(sc.grid.stop))) { (P.grids ||= {})[sc.grid.key] = (P.grids[sc.grid.key] || '') + def.grid; save(); }
   if (typeof sc.solution === 'string') { if (key === sc.solution || def?.win) m.won = true; else if (!solved) m.fails++; }
   clearTimeout(idleTimer); $('[data-idle]', sec)?.setAttribute('hidden', '');
+  if (sc.betKey && def0?.id) { P[sc.betKey] = def0.id; save(); }
   applySet(sec, m, def?.set);
+  if (def?.pop) popCommit(sec, m, def);
   const said = def?.say && !ck;
   if (said || ck) run(sec, () => syncService(sc, sec, m), 700);
   else syncService(sc, sec, m);
-  if (said) $$(`[data-after="${key}"]`, sec).forEach((el) => el.classList.remove('on'));
-  if (ck) $$(`[data-after="${ck}"]`, sec).forEach((el) => el.classList.remove('on'));
-  // 01.7: нажата только В - вывода нет, А и Б пульсируют раз
+  if (said && busy) $$(`[data-after="${key}"]`, sec).forEach((el) => el.classList.remove('on'));
+  if (ck && busy) $$(`[data-after="${ck}"]`, sec).forEach((el) => el.classList.remove('on'));
   if (def?.pulseIfAlone && !def.pulseIfAlone.some((a) => m.done.includes('act:' + a))) {
     def.pulseIfAlone.forEach((a) => { const b = $(`[data-act="${a}"]`, sec); if (b) { b.classList.remove('pulse-once'); void b.offsetWidth; b.classList.add('pulse-once'); } });
   }
@@ -250,6 +251,7 @@ function stepBack(sc, sec, m) {
   finish();
   if (sc.mode === 'steps') { if (m.step > 0) setStep(sc, sec, m, m.step - 1); return; }
   if (sc.mode === 'tiles') { tilesBack(sc, sec, m); return; }
+  if (ENV.back(sc, m)) { redrawAll(sec, m); syncService(sc, sec, m); return; }
   const prev = m.stack.pop();
   if (!prev) return;
   m.worlds = prev.worlds; m.done = prev.done; m.won = prev.won;
@@ -257,20 +259,19 @@ function stepBack(sc, sec, m) {
   track('step_back', { screen: sc.id });
 }
 
-// ---------- ставка ----------
-function markBet(sec) {
-  $$('[data-bet]', sec).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bet === P.bet)));
+function markBet(sec, key = 'bet') {
+  $$('[data-bet]', sec).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.bet === P[key])));
   const f = $('[data-friend]', sec);
   if (f && friend) { f.hidden = false; $('[data-fill="friend"]', f).textContent = betLabel(friend); }
 }
 function pickBet(sc, sec, m, id) {
-  P.bet = id; save();
+  P[sc.betKey || 'bet'] = id; save();
+  if (sc.grid?.right) { (P.grids ||= {})[sc.grid.key] = id === sc.grid.right ? '■' : '□'; save(); }
   if (!m.done.includes('bet')) m.done.push('bet');
-  markBet(sec); syncService(sc, sec, m);
+  markBet(sec, sc.betKey); syncService(sc, sec, m);
   track('bet_pick', { screen: sc.id, option: id, friend });
 }
 
-// ---------- шаги ----------
 function setStep(sc, sec, m, i, { silent = false } = {}) {
   m.step = i;
   m.worlds = fresh(sc).worlds;
@@ -278,20 +279,20 @@ function setStep(sc, sec, m, i, { silent = false } = {}) {
   if (!silent) run(sec, () => { }, 450);
   redrawAll(sec, m);
   if (!silent && !reduced()) requestAnimationFrame(() => $$('.hero[data-react]:not([data-react=""])', sec).forEach((h) => h.classList.add('go')));
-  $$('[data-step]', sec).forEach((li) => li.classList.toggle('on', +li.dataset.step <= i));
-  $$('[data-betline]', sec).forEach((s) => { s.hidden = s.dataset.betline !== P.bet; });
+  $$('[data-step]', sec).forEach((li) => li.classList.toggle('on', sc.stepsReplace ? +li.dataset.step === i : +li.dataset.step <= i));
+  $$('[data-betline]', sec).forEach((s) => { s.hidden = s.dataset.betline !== P[sc.betOf || 'bet']; });
   const says = $('[data-says]', sec);
   if (says) says.hidden = i < +(says.dataset.fromStep || 0);
   const nb = $('[data-next]', sec);
-  if (nb) { nb.hidden = i >= sc.steps.length - 1; nb.textContent = t('ui.next').replace('{n}', String(i + 2)).replace('{m}', String(sc.steps.length)); }
+  const off = sc.stepsLabelOffset || 0;
+  if (nb) { nb.hidden = i >= sc.steps.length - 1; nb.textContent = t('ui.next').replace('{n}', String(i + 2 - off)).replace('{m}', String(sc.steps.length - off)); }
   if (!silent) history.replaceState({ s: sc.id, step: i }, '', location.pathname + location.search + hashOf(sc.id));
   syncService(sc, sec, m);
 }
 
-// ---------- плитки 01.9 ----------
 const nextSlot = (m, n) => { for (let i = 0; i < n; i++) if (!m.fill[i]) return i; return -1; };
 function drawSlots(sc, sec, m) {
-  const ns = nextSlot(m, sc.slots.length), locked = !!m.outcome || !!busy;
+  const ns = nextSlot(m, sc.slots.length), locked = !!busy || !!m.outcome?.win;
   const STATES = ['is-filled', 'is-active', 'is-empty'];
   $$('[data-slot-li]', sec).forEach((li) => {
     const i = +li.dataset.slotLi, f = m.fill[i];
@@ -300,76 +301,98 @@ function drawSlots(sc, sec, m) {
     STATES.forEach((c) => li.classList.toggle(c, c === st));
     const box = $('[data-slot-box]', li);
     box.textContent = tile ? t(tile.label) : t('ui.slotEmpty');
-    box.disabled = !f || locked;   // тап по заполненному слоту возвращает плитку
+    box.disabled = !f || locked || !!sc.slots[i].fixed;
+    box.setAttribute('aria-label', `${t('ui.slotPart').replace('{n}', i + 1).replace('{m}', sc.slots.length)}: ${box.textContent}`);
     const tl = $('[data-slot]', li); if (tl) tl.hidden = st !== 'is-active';
   });
   $('[data-slots]', sec)?.classList.toggle('is-busy', !!busy);
   const give = $('[data-give]', sec);
-  if (give) give.hidden = ns >= 0 || !!m.outcome;
+  if (give) { give.hidden = (ns >= 0 && !sc.sendMissText) || !!m.outcome; give.setAttribute('aria-disabled', String(ns >= 0)); }
   $$('[data-outcome]', sec).forEach((el) => el.classList.toggle('on', !!m.outcome && el.dataset.outcome === m.outcome.id && !busy));
-  const grid = $('[data-grid]', sec); if (grid) grid.textContent = P.grid ? `${t('s.rezultat.gridPhrase')} ${P.grid}` : '';
+  $$('[data-outcome]', sec).forEach((el) => el.classList.toggle('second-done', !!m.outcome?.second && el.dataset.outcome === m.outcome.id));
+  $$('[data-second]', sec).forEach((b) => { const live = !!m.outcome && !m.outcome.second && !busy && (!b.dataset.needs || !!m.outcome.opened); b.classList.toggle('primary', live); b.disabled = !live; });
+  const grid = $('[data-grid]', sec); if (grid) grid.textContent = P.grid ? `${t('s.rezultat.gridPhrase')}: ${UX.gridWords(P.grid, D.strings['ui.grid.hit'], D.strings['ui.grid.miss']) || P.grid}` : '';
   syncService(sc, sec, m);
   if (ns >= 0 && sec.contains(document.activeElement) && document.activeElement.matches('[data-tile]')) $(`[data-slot="${ns}"] [data-tile]`, sec)?.focus();
 }
 function putTile(sc, sec, m, id) {
   if (busy || m.outcome) return;
-  const i = nextSlot(m, sc.slots.length);    // плитка мимо слота встаёт в активный сама
+  const i = nextSlot(m, sc.slots.length);
   if (i < 0 || !sc.slots[i].tiles.some((x) => x.id === id)) return;
   m.fill[i] = id;
   drawSlots(sc, sec, m);
   track('tile', { screen: sc.id, slot: i, tile: id });
 }
-function clearFrom(sc, sec, m, i) { // тап по заполненному слоту: плитку вернуть, следующие очистить
-  if (busy || m.outcome) return;
-  for (let k = i; k < sc.slots.length; k++) m.fill[k] = null;
+function clearFrom(sc, sec, m, i) {
+  if (busy || m.outcome?.win) return;
+  if (m.outcome) {
+    m.outcome = null; m.worlds = fresh(sc).worlds; redrawAll(sec, m); m.fill[i] = null; drawSlots(sc, sec, m); return;
+  }
+  for (let k = i; k < sc.slots.length; k++) if (!sc.slots[k].fixed) m.fill[k] = null;
   drawSlots(sc, sec, m);
 }
 function tilesBack(sc, sec, m) {
-  if (m.outcome) { // после прогона - проект на минуту назад, фраза остаётся
+  if (m.outcome) {
     m.outcome = null;
     m.worlds = fresh(sc).worlds;
     redrawAll(sec, m); drawSlots(sc, sec, m);
     return;
   }
-  let last = -1; m.fill.forEach((f, i) => { if (f) last = i; });
+  let last = -1; m.fill.forEach((f, i) => { if (f && !sc.slots[i].fixed) last = i; });
   if (last >= 0) { m.fill[last] = null; drawSlots(sc, sec, m); }
 }
 function give(sc, sec, m, { solved = false } = {}) {
-  if (busy || m.outcome || nextSlot(m, sc.slots.length) >= 0) return;  // двойной тап не шлёт дважды
+  if (busy || m.outcome || nextSlot(m, sc.slots.length) >= 0) return;
   const oc = outcomeFor(sc.outcomes, m.fill);
   if (!oc) return;
   const end = D.states[oc.state];
-  const win = 'win' in oc ? !!oc.win : isWin(end, sc.win); // глава 03: победа объявлена в исходе (сборка сверила её с ответом)
+  const win = 'win' in oc ? !!oc.win : isWin(end, sc.win);
   m.outcome = { id: oc.id, win };
-  if (sc.clean) {                                                     // глава 06: "прошёл сам" на фразе - исход erase (стёр черновик) снимает
+  if (sc.clean) {
     if (P.clean == null) P.clean = 'self';
-    if (oc.erase) P.clean = 'erased';
+    if (oc.erase) P.clean = typeof oc.erase === 'string' && P.clean !== 'erasedBoth' ? oc.erase : P.clean === 'erasedBoth' ? 'erasedBoth' : 'erased';
+    else if (solved && !/^erased/.test(P.clean)) P.clean = 'solved';
+  }
+  if (D.eveningWord) {
+    if (P.clean == null) P.clean = 'self';
+    if (erased(end, D.eveningWord)) P.clean = 'erased';
     else if (solved && P.clean !== 'erased') P.clean = 'solved';
   }
-  if (D.eveningWord) {                                                // глава 03: экран фразы на "прошёл сам" не влияет
-    if (P.clean == null) P.clean = 'self';                            // первая фраза экрана: отметка появляется только с неё
-    if (erased(end, D.eveningWord)) P.clean = 'erased';               // фраза стёрла вечер - "прошёл сам" снимается
-    else if (solved && P.clean !== 'erased') P.clean = 'solved';      // "Показать решение" -> "вечер цел"
-  }
-  if (!win && !solved) m.fails++;
-  P.grid = (P.grid || '') + (win ? '■' : '□');
+  if (!win && !solved && !oc.second) m.fails++;
+  if (!oc.second) P.grid = (P.grid || '') + (win ? '■' : '□');
+  if (win && !oc.second) P.won = true;
   if (win) P.short = m.fill.map((f, i) => t(sc.slots[i].tiles.find((x) => x.id === f).label)).join(' ');
   save();
-  // подсказка 1 после исхода говорит про его ошибку; уже взятые подсказки не сбрасываются (счётчик не возвращается к "1 из 3")
   m.hintList = oc.hint ? [oc.hint, sc.hints[1], sc.hints[2]] : sc.hints;
-  $('[data-hint-out]', sec).textContent = '';
-  // sc.run: какие миры получают состояние исхода и чей герой реагирует (по умолчанию - мир без коммита, как 01.9)
+  $('[data-hint-out]', sec).textContent = !win && oc.hint ? t(oc.hint) : '';
+  if (!win && oc.hint) m.hint = Math.max(m.hint, 1);
   const R = sc.run || { hero: 'without', type: 'nosave', worlds: ['without', 'site'] };
   const hero = `coder:${oc.reaction === 'straighten' ? 'straight' : oc.reaction === 'squash' ? 'squash' : 'think'}:${R.type}`;
   const set = Object.fromEntries(R.worlds.map((w) => [w, w === R.hero ? { state: oc.state, hero } : { state: oc.state }]));
   drawSlots(sc, sec, m);
   $$('[data-outcome]', sec).forEach((el) => el.classList.remove('on'));
-  run(sec, () => { applySet(sec, m, set); drawSlots(sc, sec, m); }, 1200);
+  run(sec, () => { applySet(sec, m, set); if (oc.set) applySet(sec, m, oc.set); drawSlots(sc, sec, m); if (solved && oc.second) secondMove(sc, sec, m, { solved }); }, 1200);
   track('give', { screen: sc.id, outcome: oc.id, win, solved });
 }
+function secondMove(sc, sec, m, { solved = false } = {}) {
+  if (busy || !m.outcome || m.outcome.second) return;
+  const oc = sc.outcomes.find((o) => o.id === m.outcome.id);
+  if (!oc?.second) return;
+  if (oc.second.needs && !m.outcome.opened && !solved) return;
+  const end = D.states[oc.second.state], win = isWin(end, sc.win);
+  m.outcome = { id: oc.id, win, second: true };
+  if (D.eveningWord && erased(end, D.eveningWord)) P.clean = 'erased';
+  P.grid = (P.grid || '') + (win ? '■' : '□');
+  if (win) P.won = true;
+  if (win) P.short = m.fill.map((f, i) => t(sc.slots[i].tiles.find((x) => x.id === f).label)).join(' ');
+  save();
+  const R = sc.run || { hero: 'without', type: 'nosave', worlds: ['without', 'site'] };
+  const set = Object.fromEntries(R.worlds.map((w) => [w, w === R.hero ? { state: oc.second.state, hero: `coder:${win ? 'straight' : 'think'}:${R.type}` } : { state: oc.second.state }]));
+  drawSlots(sc, sec, m);
+  run(sec, () => { applySet(sec, m, set); if (oc.second.set) applySet(sec, m, oc.second.set); drawSlots(sc, sec, m); }, 1200);
+  track('give', { screen: sc.id, outcome: oc.id + ':2', win, solved });
+}
 
-// ---------- варианты с реакцией: "Своими словами" (финал) и вопрос proverka ----------
-// Реакция одна: новая заменяет прежнюю. check_answer - только на первый ответ (первый в прогрессе; в памяти - если localStorage недоступен).
 function answer(sc, sec, m, group, id, { silent = false } = {}) {
   const spec = group === 'own' ? sc.own : sc.check;
   if (!spec || !spec.options.some((o) => o.id === id)) return;
@@ -378,7 +401,7 @@ function answer(sc, sec, m, group, id, { silent = false } = {}) {
   $$(`[data-pick^="${group}:"]`, sec).forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pick === group + ':' + id)));
   if (group === 'check') {
     const first = !m.done.includes('answer');
-    if (first) { // до ответа один мир, после - оба (как 01.1); подпись левого мира появляется вместе с правым
+    if (first) {
       m.done.push('answer');
       if (!m.done.includes('exit')) m.done.push('exit');
       applySet(sec, m, sc.answered, !silent);
@@ -395,18 +418,21 @@ function answer(sc, sec, m, group, id, { silent = false } = {}) {
   }
 }
 
-// ---------- результат ----------
 function fillResult(sc, sec) {
-  $$('[data-irony]', sec).forEach((p) => { p.hidden = p.dataset.irony !== P.bet; });
-  const right = [].concat(sc.card.rightBet);   // глава 03: ■ дают и Б, и В
-  const gb = $('[data-grid-bet]', sec); if (gb) gb.textContent = P.bet ? (right.includes(P.bet) ? '■' : '□') : '';
-  $$('[data-gridx]', sec).forEach((b) => { const v = b.dataset.gridx.split(',').map((k) => (P.grids || {})[k] || '').join(''); b.textContent = v; b.closest('[data-gridx-wrap]').hidden = !v; }); // строка сетки из нескольких экранов (06: "Откат" = 06.3 + 06.4)
-  const gp = $('[data-grid-phrase]', sec); if (gp) gp.textContent = P.grid || '';
+  $$('[data-irony]', sec).forEach((p) => { p.hidden = p.dataset.irony !== P[sc.card.ironyOf || 'bet']; });
+  const right = [].concat(sc.card.rightBet);
+  const gl0 = $('[data-gridline]', sec), gw = (x) => UX.gridWords(x, gl0?.dataset.hit, gl0?.dataset.miss);
+  $$('[data-summary]', sec).forEach((p) => { p.hidden = $('[data-summary="none"]', sec) ? (p.dataset.summary === 'none') === !!P.won : p.dataset.summary !== 'won'; });
+  const bk = sc.card.betKeys || ['bet'];
+  const gb = $('[data-grid-bet]', sec); if (gb) gb.textContent = bk.filter((k) => P[k]).map((k) => gw(right.includes(P[k]) ? '■' : '□')).join(' ');
+  $$('[data-gridx]', sec).forEach((b) => { const v = b.dataset.gridx.split(',').map((k) => (P.grids || {})[k] || '').join(''); b.textContent = v; b.closest('[data-gridx-wrap]').hidden = !v; });
+  const gp = $('[data-grid-phrase]', sec); if (gp) gp.textContent = gw(P.grid || '');
   const short = $('[data-short]', sec); if (short) { short.textContent = P.short || ''; short.hidden = !P.short; }
-  const gl = $('[data-gridline]', sec); if (gl) gl.hidden = !P.bet && !P.grid && !Object.values(P.grids || {}).some(Boolean);
-  const gbw = $('[data-gridbet-wrap]', sec); if (gbw) gbw.hidden = !P.bet;
+  $$('[data-betgrid]', sec).forEach((b) => { const [k, r] = b.dataset.betgrid.split(':'); b.textContent = P[k] ? gw(P[k] === r ? '■' : '□') : ''; b.closest('[data-betgrid-wrap]').hidden = !P[k]; });
+  const gl = $('[data-gridline]', sec); if (gl) gl.hidden = !P.bet && !P.grid && !Object.values(P.grids || {}).some(Boolean) && !$('[data-betgrid-wrap]:not([hidden])', sec);
+  const gbw = $('[data-gridbet-wrap]', sec); if (gbw) gbw.hidden = !bk.some((k) => P[k]);
   const gpw = $('[data-gridphrase-wrap]', sec); if (gpw) gpw.hidden = !P.grid;
-  const cap = $('[data-pic-caption]', sec); if (cap && !matchMedia('(pointer: coarse)').matches) cap.textContent = cap.dataset.desk; // компьютер: правый клик
+  const cap = $('[data-pic-caption]', sec); if (cap && !matchMedia('(pointer: coarse)').matches) cap.textContent = cap.dataset.desk;
   const box = $('[data-challenge]', sec);
   if (box && P.bet) {
     const url = box.dataset.challenge + '&b=' + P.bet;
@@ -414,21 +440,27 @@ function fillResult(sc, sec) {
     $$('[data-share-tg]', box).forEach((a) => { a.href = a.href.replace(/url=[^&]+/, 'url=' + encodeURIComponent(url)); });
     $$('[data-share-vk]', box).forEach((a) => { a.href = a.href.replace(/url=[^&]+/, 'url=' + encodeURIComponent(url)); });
   }
-  // свой тизер "Проверь, вернёшь ли ты вечер" ведёт без &b=: &b= только в кнопках "поделиться" и "Скопировать"
   const nat = $('[data-share]', sec); if (nat && !navigator.share) nat.hidden = true;
-  const img = $('img.card-img', sec); if (img) img.src = P.clean === 'self' ? img.dataset.cardSelf : img.dataset.cardPlain; // картинка "прошёл сам"
-  if (P.ask != null) $('[data-ask-react]', sec).hidden = false;
+  const img = $('img.card-img', sec); if (img) img.src = P.clean === 'self' && (P.won || !$('[data-summary="none"]', sec)) ? img.dataset.cardSelf : img.dataset.cardPlain;
+  if (P.ask != null) $('[data-ask-react]', sec) && ($('[data-ask-react]', sec).hidden = false);
 }
 
-// ---------- миниатюра коммита ----------
-let popFor = null; // какая точка открыла поповер (второй тап по ней закрывает)
-function popSite(el, files, caption) {
+let popFor = null;
+function popCommit(sec, m, def) {
+  const w = m.worlds[def.world], st = D.states[w.state], sc = SC.get(cur);
+  const h = Object.keys(st.commits).find((x) => st.commits[x].message.split('\n')[0] === t(def.pop));
+  const el = $(`[data-world="${def.world}"] [data-tap="${def.id}"]`, sec);
+  if (!h || !el) return;
+  const L = sc.pop ? popLines(sc.pop, st.commits[h].tree, h, t, w) : null;
+  popSite(el, st.commits[h].tree, L ? L[0].text : t('scene.commit'), L ? L.slice(1) : null, true);
+}
+function popSite(el, files, caption, extra, keep) {
   const pop = $('[data-pop]');
   const key = (el.closest('[data-world]')?.dataset.world || '') + ':' + el.dataset.commit;
-  if (!pop.hidden && popFor === key) { closePop(); return; }   // второй тап по той же точке - закрыть
-  pop.innerHTML = `<svg viewBox="-30 0 260 150" aria-hidden="true">${laptop(0, 6, siteOf(files))}</svg><p></p>`; // svg из своих функций, текст - textContent
+  if (!pop.hidden && popFor === key && !keep) { closePop(); return; }
+  pop.innerHTML = `<svg viewBox="-30 0 260 150" aria-hidden="true">${laptop(0, 6, siteOf(files))}</svg><p></p>`;
   pop.querySelector('p').textContent = caption;
-  // в потоке, сразу под полосой мира с этой точкой: ничего не перекрывает, со скроллом не едет
+  for (const x of extra || []) { const p = document.createElement('p'); p.className = x.cls || ''; p.textContent = x.text; pop.appendChild(p); }
   const fig = el.closest('[data-world]') || el.closest('.scene');
   fig.appendChild(pop);
   pop.hidden = false;
@@ -436,7 +468,6 @@ function popSite(el, files, caption) {
 }
 function closePop() { const p = $('[data-pop]'); if (p && !p.hidden) { p.hidden = true; popFor = null; } }
 
-// ---------- моргание: в покое только оно, 2-6 с ----------
 function blink(sec) {
   clearTimeout(blinkTimer);
   const tick = () => {
@@ -451,7 +482,6 @@ function blink(sec) {
   tick();
 }
 
-// ---------- события ----------
 async function copyPhrase(sec) {
   const el = $('[data-phrase]', sec), out = $('[data-copy-out]', sec);
   const ok = await copyText(el.textContent, el);
@@ -468,14 +498,18 @@ function onClick(e) {
   }
   if (!cur) return;
   const sc = SC.get(cur), sec = sectionOf(cur), m = M(cur);
-  if (!e.target.closest('[data-tap="commit"]')) closePop(); // любой тап мимо точки закрывает поповер
+  if (!e.target.closest('[data-tap="commit"]')) closePop();
   if (!sec.contains(e.target)) return;
+  const off = e.target.closest('[aria-disabled="true"][data-miss-text]');
+  if (off) { UX.miss(sec, off.dataset.missText); return; }
   const pick = e.target.closest('[data-pick]');
   if (pick) { const [g, id] = pick.dataset.pick.split(':'); answer(sc, sec, m, g, id); return; }
-  if (e.target.closest('[data-check-skip]') && sc.mode === 'check') { // "пропустить": блок выхода без реакции, событие не шлётся
+  if (e.target.closest('[data-check-skip]') && sc.mode === 'check') {
     if (!m.done.includes('exit')) m.done.push('exit');
     syncService(sc, sec, m); return;
   }
+  const envB = e.target.closest('[data-env]');
+  if (envB) { if (!busy && !envB.disabled) ENV.tap(sc, sec, m, envB, (mm) => { redrawAll(sec, mm); syncService(sc, sec, mm); }); return; }
   const bet = e.target.closest('[data-bet]');
   if (bet) { pickBet(sc, sec, m, bet.dataset.bet); return; }
   const act = e.target.closest('[data-act]');
@@ -484,8 +518,9 @@ function onClick(e) {
   if (svc) {
     const k = svc.dataset.svc;
     if (k === 'back') stepBack(sc, sec, m);
+    if (k === 'solve' && sc.envelope?.solution) { finish(); ENV.solve(sc, sec, m, fresh, (mm) => { redrawAll(sec, mm); syncService(sc, sec, mm); }); return; }
     if (k === 'hint' && m.hintList.length) {
-      const i = Math.min(m.hint, m.hintList.length - 1);  // новая заменяет прежнюю, не по кругу
+      const i = Math.min(m.hint, m.hintList.length - 1);
       $('[data-hint-out]', sec).textContent = t(m.hintList[i]);
       m.hint = Math.min(m.hint + 1, m.hintList.length);
       syncService(sc, sec, m); track('hint', { screen: sc.id, n: i + 1 });
@@ -494,7 +529,7 @@ function onClick(e) {
       finish(); m.outcome = null; m.fill = [...sc.solution]; m.worlds = fresh(sc).worlds;
       give(sc, sec, m, { solved: true }); track('solution', { screen: sc.id });
     }
-    if (k === 'solve' && typeof sc.solution === 'string' && sc.mode === 'move') { // ход-решение со старта экрана (03.5: строка подсвечена, 03.7: исход Б)
+    if (k === 'solve' && typeof sc.solution === 'string' && sc.mode === 'move') {
       finish(); m.worlds = fresh(sc).worlds; m.done = []; m.stack = [];
       const [kind, id] = sc.solution.split(':');
       const def = (kind === 'act' ? sc.acts : sc.taps).find((x) => x.id === id);
@@ -507,26 +542,36 @@ function onClick(e) {
   if (tile && sc.mode === 'tiles') { putTile(sc, sec, m, tile.dataset.tile); return; }
   const box = e.target.closest('[data-slot-box]');
   if (box && sc.mode === 'tiles' && m.fill[+box.dataset.slotBox]) { clearFrom(sc, sec, m, +box.dataset.slotBox); return; }
-  if (e.target.closest('[data-give]')) { give(sc, sec, m); return; }
+  if (e.target.closest('[data-give]')) { if (sc.sendMissText && nextSlot(m, sc.slots.length) >= 0) UX.miss(sec, t(sc.sendMissText)); give(sc, sec, m); return; }
+  if (e.target.closest('[data-second]') && sc.mode === 'tiles') { secondMove(sc, sec, m); return; }
   const tap = e.target.closest('[data-tap]');
   if (tap) {
     const wid = tap.closest('[data-world]')?.dataset.world;
     if (tap.dataset.tap === 'commit') {
-      const st = D.states[m.worlds[wid].state], c = st.commits[tap.dataset.commit];
-      if (c) popSite(tap, c.tree, sc.graphWord ? t(sc.graphWord) + ' ' + tap.dataset.commit : t('scene.commit'));
+      const st = D.states[tap.dataset.state || m.worlds[wid].state], c = st?.commits[tap.dataset.commit];
+      const L = c && sc.pop ? popLines(sc.pop, c.tree, tap.dataset.commit, t, m.worlds[wid]) : null;
+      if (c) popSite(tap, c.tree, L ? L[0].text : sc.graphWord ? t(sc.graphWord) + ' ' + tap.dataset.commit : t('scene.commit'), L ? L.slice(1) : null);
       return;
     }
     const def = (sc.taps || []).find((x) => x.id === tap.dataset.tap);
-    if (def?.toggle) { // 06.8: строка плана - отметка "стоп" ставится и снимается; после ответа агенту - только через "Шаг назад"
+    if (def?.toggle) {
       if (busy || m.done.some((k) => k.startsWith('act:'))) return;
       const w = m.worlds[def.world]; w.marks = { ...(w.marks || {}), [def.id]: !(w.marks || {})[def.id] };
       drawWorld(sec, w); syncService(sc, sec, m); track('move', { screen: sc.id, move: 'tap:' + def.id });
       return;
     }
+    if (def && sc.mode === 'tiles') {
+      if (busy || !m.outcome || m.outcome.second) return;
+      m.outcome.opened = true; applySet(sec, m, def.set); drawSlots(sc, sec, m); track('move', { screen: sc.id, move: 'tap:' + def.id });
+      return;
+    }
     if (def) doMove(sc, sec, m, 'tap:' + def.id, def);
     return;
   }
+  if (sc.miss && e.target.closest('.scene') && !e.target.closest('a, button, summary, [data-tap]') && missPending(sc, m, e.target)) { UX.miss(sec, t(sc.miss)); return; }
   if (e.target.closest('[data-copy]')) { copyPhrase(sec); return; }
+  const ct = e.target.closest('[data-copy-text]');
+  if (ct) { copyText(ct.dataset.copyText).then((ok) => { if (ok && ct.dataset.copyDone) { const was = ct.textContent; ct.textContent = ct.dataset.copyDone; setTimeout(() => { ct.textContent = was; }, 2000); } }); return; }
   if (e.target.closest('[data-share]')) { const url = $('[data-challenge]', sec).dataset.url || $('[data-challenge]', sec).dataset.challenge; navigator.share?.({ url, title: document.title }).catch(() => { }); track('share', { via: 'native' }); return; }
   if (e.target.closest('[data-copy-challenge]')) {
     const box = $('[data-challenge]', sec);
@@ -534,7 +579,15 @@ function onClick(e) {
     track('share', { via: 'copy' }); return;
   }
   const ask = e.target.closest('[data-ask]');
-  if (ask) { P.ask = +ask.dataset.ask; save(); $('[data-ask-react]', sec).hidden = false; track('ask', { answer: P.ask }); }
+  if (ask) { P.ask = +ask.dataset.ask; save(); if (sc.ask?.habit) HB.save(P.ask); $('[data-ask-react]', sec).hidden = false; track('ask', { answer: P.ask }); return; }
+  const hp = e.target.closest('[data-habit-pick]');
+  if (hp) { HB.pick(sec, +hp.dataset.habitPick); track('ask', { answer: +hp.dataset.habitPick }); }
+}
+function missPending(sc, m, el) {
+  if (isReady(sc, m)) return false;
+  if (sc.sc && el.closest('[data-world]')?.dataset.world === sc.sc.world) return false;
+  if (sc.taps?.length) return sc.taps.some((tp) => !m.done.includes('tap:' + tp.id) && (!tp.requires || m.done.includes('act:' + tp.requires)));
+  return true;
 }
 function onKey(e) {
   if (e.key === 'Escape') closePop();
@@ -542,12 +595,13 @@ function onKey(e) {
 }
 
 function boot() {
-  initTheme(); initMenu(); initBanner();
+  initTheme(); initMenu(); initBanner(); UX.initLive();
   document.addEventListener('click', onClick);
   document.addEventListener('keydown', onKey);
   addEventListener('scroll', () => closePop(), { passive: true });
-  const onNav = () => { // назад/вперёд браузера, ручная правка адреса; неизвестный id -> начало главы
+  const onNav = () => {
     const h = parseHash(location.hash);
+    if (!h && location.hash.length > 1 && document.getElementById(decodeURIComponent(location.hash.slice(1)))) return;
     if (h?.friend) friend = h.friend;
     if (!h) history.replaceState({ s: D.start }, '', location.pathname + location.search + hashOf(D.start));
     if ((h ? h.id : D.start) !== cur) show(h ? h.id : D.start, { focus: false });
@@ -556,9 +610,8 @@ function boot() {
   window.addEventListener('hashchange', onNav);
   document.addEventListener('visibilitychange', () => { if (cur) sectionOf(cur).classList.toggle('offscreen', document.hidden); });
   $$('.screen h2').forEach((h) => h.setAttribute('tabindex', '-1'));
-  $$('details.picks-ans').forEach((d) => { d.open = true; }); // без JS ответы свёрнуты (render.mjs pickHtml)
+  $$('details.picks-ans').forEach((d) => { d.open = true; });
   $$('[data-copy-link]').forEach((a) => a.addEventListener('click', async (e) => { e.preventDefault(); await copyText(location.href); a.textContent = t('ui.menu.copied'); }));
-  // вход: хеш > сохранённый экран той же версии контента > начало главы
   const h = parseHash(location.hash);
   if (h?.friend) friend = h.friend;
   let id = h?.id;

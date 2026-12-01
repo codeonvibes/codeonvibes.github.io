@@ -1,5 +1,3 @@
-// git-sim.js - модель Git для тренажёра. Чистые функции над JSON-состоянием.
-// Каждая операция: (state, ...) -> {ok, state, output, events}. Входное состояние не меняется.
 
 const cp = (x) => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
 const K = Object.keys;
@@ -8,7 +6,6 @@ const isStr = (v) => typeof v === 'string';
 const res = (state, output = '', events = [], ok = true) => ({ ok, state, output, events });
 const fail = (state, output) => res(state, output, [{ type: 'error', message: output }], false);
 
-// ---------- состояние ----------
 export function init({ user = 'you', branch = 'main', files = {} } = {}) {
   return { user, clock: 0, work: { ...files }, index: {}, commits: {}, branches: {}, head: { branch },
     reflog: {}, stash: [], op: null, remoteRefs: {}, upstream: {} };
@@ -31,7 +28,6 @@ function cyrb53(str) {
 }
 const sortObj = (o) => Object.fromEntries(K(o).sort().map((k) => [k, o[k]]));
 
-// номер коммита зависит от снимка, родителей, сообщения, автора и шага времени
 function makeCommit(s, t, parents, message) {
   s.clock++;
   const c = { tree: sortObj(t), parents, message, author: s.user, time: s.clock };
@@ -52,7 +48,6 @@ function moveHead(s, hash, msg, ev) {
   ev.push({ type: 'branch_moved', branch: s.head.branch || 'HEAD', from: old, to: hash });
 }
 
-// ---------- ревизии ----------
 export function resolve(s, rev) {
   if (rev == null) return null;
   const m = rev.match(/^(.*?)((?:[~^]\d*)*)$/);
@@ -82,13 +77,11 @@ function mergeBase(s, a, b) {
   const A = ancestors(s, a), c = [...ancestors(s, b)].filter((x) => A.has(x));
   return c.find((x) => !c.some((y) => y !== x && isAncestor(s, x, y))) || null;
 }
-// коммиты, достижимые с веток (и, если надо, с remote-ярлыков)
 export function reachable(s, from) {
   const tips = from ? [resolve(s, from)] : Object.values(s.branches);
   return new Set(tips.flatMap((t) => [...ancestors(s, t)]));
 }
 
-// ---------- .gitignore: имя, *.ext, ?, папка/, /от-корня, !исключение ----------
 function rules(s) {
   const g = s.work['.gitignore'];
   if (!g) return [];
@@ -106,12 +99,11 @@ export function isIgnored(s, path, rs = rules(s)) {
     const sub = seg.slice(0, i).join('/'), isDir = i < seg.length;
     let hit = false;
     for (const r of rs) if (!(r.dir && !isDir) && r.re.test(r.anchored ? sub : seg[i - 1])) hit = !r.neg;
-    if (hit) return true; // файл из игнорируемой папки не вернуть через !
+    if (hit) return true;
   }
   return false;
 }
 
-// ---------- status ----------
 const CONF = { '100': 'DD', '010': 'AU', '110': 'UD', '001': 'UA', '101': 'DU', '011': 'AA', '111': 'UU' };
 export function status(s) {
   const H = headTree(s), I = s.index, W = s.work, rs = rules(s);
@@ -132,7 +124,6 @@ export function status(s) {
     if (x + y !== '  ') entries.push({ path: p, x, y });
   }
   const porcelain = [...entries.map((e) => `${e.x}${e.y} ${e.path}`), ...untracked.map((p) => `?? ${p}`)].join('\n');
-  // как в Source Control: staged, changes (M/U/D/A), merge changes
   const sc = { staged: [], changes: [], conflicts: [] };
   for (const e of entries) {
     if (e.conflict) { sc.conflicts.push({ path: e.path, code: '!' }); continue; }
@@ -144,7 +135,6 @@ export function status(s) {
   return { entries, untracked, ignored, porcelain, sc, clean, branch: s.head.branch || null, head: headHash(s), op: s.op?.type || null };
 }
 
-// ---------- построчный diff ----------
 export const lines = (t) => (t ? t.match(/[^\n]*\n|[^\n]+$/g) : []);
 function lcs(a, b) {
   const n = a.length, m = b.length;
@@ -180,7 +170,6 @@ export function diffLines(oldText = '', newText = '') {
   }
   return out;
 }
-// staged: индекс против HEAD; against:'HEAD': рабочая против HEAD; иначе рабочая против индекса
 export function diff(s, { staged = false, against } = {}) {
   const H = headTree(s), I = Object.fromEntries(K(s.index).filter((p) => isStr(s.index[p])).map((p) => [p, s.index[p]]));
   const [A, B] = staged ? [H, I] : against === 'HEAD' ? [H, s.work] : [I, s.work];
@@ -189,7 +178,7 @@ export function diff(s, { staged = false, against } = {}) {
   for (const p of tracked) {
     const a = A[p], b = B[p];
     if (a === b || (!(p in s.index) && !(p in H))) continue;
-    if (!staged && !isStr(s.index[p]) && p in s.index && against !== 'HEAD') continue; // конфликт: смотри файл
+    if (!staged && !isStr(s.index[p]) && p in s.index && against !== 'HEAD') continue;
     const ls = diffLines(a ?? '', b ?? '');
     files.push({ path: p, status: a === undefined ? 'A' : b === undefined ? 'D' : 'M', lines: ls,
       added: ls.filter((l) => l.op === '+').length, removed: ls.filter((l) => l.op === '-').length });
@@ -199,7 +188,6 @@ export function diff(s, { staged = false, against } = {}) {
   return { files, output };
 }
 
-// ---------- трёхсторонний merge по строкам ----------
 const nl = (ls) => ls.map((l, k) => (k === ls.length - 1 && !l.endsWith('\n') ? l + '\n' : l));
 export function merge3(base, ours, theirs, lo = 'HEAD', lt = 'theirs') {
   const B = lines(base), O = lines(ours), T = lines(theirs);
@@ -208,7 +196,6 @@ export function merge3(base, ours, theirs, lo = 'HEAD', lt = 'theirs') {
   const out = []; let pos = 0, conflict = false;
   for (let k = 0; k < hs.length;) {
     const g = [hs[k]], lo0 = hs[k].b0; let hi = hs[k].b1; k++;
-    // пересекаются или соприкасаются - конфликт (соседние строки тоже, как в git)
     while (k < hs.length && hs[k].b0 <= hi) { g.push(hs[k]); hi = Math.max(hi, hs[k].b1); k++; }
     out.push(...B.slice(pos, lo0)); pos = hi;
     const side = (sd) => {
@@ -243,7 +230,6 @@ const confMsg = (p, c, lt) => (c.kind === 'modify/delete'
   ? `CONFLICT (modify/delete): ${p} deleted in ${c.ours === undefined ? 'HEAD' : lt} and modified in ${c.ours === undefined ? lt : 'HEAD'}.`
   : `CONFLICT (${c.kind}): Merge conflict in ${p}`);
 
-// проверка перед сменой снимка (switch, fast-forward): чужие правки не затираем
 function guard(s, from, to, verb) {
   const dirty = [], untr = [], rs = rules(s);
   const changed = uniq(from, to).filter((p) => from[p] !== to[p]);
@@ -255,7 +241,6 @@ function guard(s, from, to, verb) {
   }
   return over(verb, dirty, untr);
 }
-// красная строка git: отказ, который бережёт незакоммиченное
 const over = (verb, dirty, untr = []) => (dirty.length || untr.length ? `error: ${dirty.length
   ? 'Your local changes to the following files' : 'The following untracked working tree files'} would be overwritten by ${verb}:\n\t${
   (dirty.length ? dirty : untr).join('\n\t')}\nAborting` : null);
@@ -266,7 +251,6 @@ function applyTree(s, from, to) {
 }
 const indexDirty = (s) => { const H = headTree(s); return uniq(H, s.index).some((p) => s.index[p] !== H[p]); };
 
-// ---------- add / restore / rm / discard ----------
 const match = (paths, p) => paths.some((x) => x === '.' || x === p || p.startsWith(x.replace(/\/$/, '') + '/'));
 export function add(s0, paths, { force = false } = {}) {
   const s = cp(s0), rs = rules(s), staged = [];
@@ -284,14 +268,14 @@ export function add(s0, paths, { force = false } = {}) {
   }
   return res(s, '', [{ type: 'files_staged', paths: staged }]);
 }
-export function restore(s0, paths, { staged = false, worktree = !staged, source = 'HEAD' } = {}) {
-  const s = cp(s0), src = tree(s, resolve(s, source)), changed = [];
+export function restore(s0, paths, { staged = false, worktree = !staged, source } = {}) {
+  const s = cp(s0), fromSrc = staged || source !== undefined, src = tree(s, resolve(s, source ?? 'HEAD')), changed = [];
   for (const x of paths) {
-    const all = uniq(s.index, staged ? src : {}).filter((p) => match([x], p));
+    const all = uniq(s.index, fromSrc ? src : {}).filter((p) => match([x], p));
     if (!all.length) return fail(s0, `error: pathspec '${x}' did not match any file(s) known to git`);
     for (const p of all) {
       if (staged) { if (src[p] === undefined) delete s.index[p]; else s.index[p] = src[p]; }
-      const from = staged ? src : s.index;
+      const from = fromSrc ? src : s.index;
       if (worktree) {
         if (!isStr(from[p]) && from[p] !== undefined) return fail(s0, `error: path '${p}' is unmerged`);
         if (s.work[p] !== from[p]) changed.push(p);
@@ -301,9 +285,6 @@ export function restore(s0, paths, { staged = false, worktree = !staged, source 
   }
   return res(s, '', [{ type: worktree ? 'files_discarded' : 'files_unstaged', paths: worktree ? changed : paths }]);
 }
-// git restore -p <path>: вернуть из индекса только выбранные куски правки. Куски - как после "s" (split) в git:
-// каждая сплошная серия изменённых строк отдельно, без контекста. answers[i] = true - кусок i вернуть ("y"), false - оставить ("n").
-// Сверено с настоящим git (test/vs-git.test.js, тест "restore -p"): printf 's\ny\nn\n' | git restore -p index.html.
 export function patchHunks(s, path) {
   const a = lines(isStr(s.index[path]) ? s.index[path] : ''), b = lines(s.work[path] ?? '');
   return hunks(a, b).map((h) => ({ del: a.slice(h.b0, h.b1), add: b.slice(h.s0, h.s1) }));
@@ -322,7 +303,6 @@ export function restorePatch(s0, path, answers) {
   s.work[path] = out.join('');
   return res(s, '', [{ type: 'files_discarded', paths: s.work[path] === s0.work[path] ? [] : [path], partial: true }]);
 }
-// Discard в Source Control: отслеживаемый - вернуть из индекса, неотслеживаемый - удалить файл
 export function discard(s0, paths) {
   const s = cp(s0), gone = [];
   for (const p of paths) {
@@ -345,7 +325,6 @@ export function rm(s0, paths, { cached = false, force = false } = {}) {
   return res(s, out.join('\n'), [{ type: 'files_removed', paths, cached }]);
 }
 
-// ---------- commit ----------
 export function commit(s0, { message, all = false, amend = false, allowEmpty = false } = {}) {
   const s = cp(s0), ev = [];
   if (K(s.index).some((p) => !isStr(s.index[p]))) return fail(s0, 'error: Committing is not possible because you have unmerged files.');
@@ -367,7 +346,6 @@ export function commit(s0, { message, all = false, amend = false, allowEmpty = f
   return res(s, `[${s.head.branch || 'detached HEAD'}${h ? '' : ' (root-commit)'} ${id}] ${subject(message)}`, ev);
 }
 
-// ---------- log / reflog / ветки ----------
 export function logOf(s, rev = 'HEAD') {
   const h = resolve(s, rev);
   return [...ancestors(s, h)].map((x) => ({ hash: x, ...s.commits[x] })).sort((a, b) => b.time - a.time);
@@ -395,7 +373,7 @@ export function deleteBranch(s0, name, { force = false } = {}) {
   const lost = [...ancestors(s, h)].filter((x) => !reachable(s).has(x));
   return res(s, `Deleted branch ${name} (was ${h}).`, [{ type: 'branch_deleted', branch: name, hash: h, unreachable: lost }]);
 }
-export function switchTo(s0, name, { create = false, detach = false, start = 'HEAD' } = {}) {
+export function switchTo(s0, name, { create = false, detach = false, start = 'HEAD', force = false } = {}) {
   let s = cp(s0); const ev = [], from = headHash(s), fromName = s.head.branch || from;
   if (s.op) return fail(s0, `error: you need to resolve your current index first`);
   if (create) {
@@ -408,8 +386,9 @@ export function switchTo(s0, name, { create = false, detach = false, start = 'HE
   if (!to) return fail(s0, `fatal: invalid reference: ${name}`);
   if (!isBranch && !detach) return fail(s0, `fatal: a branch is expected, got '${name}'`);
   if (isBranch && s.head.branch === name) return res(s, `Already on '${name}'`);
-  const err = guard(s, tree(s, from), tree(s, to), 'checkout');
+  const err = force ? null : guard(s, tree(s, from), tree(s, to), 'checkout');
   if (err) return fail(s0, err);
+  if (force) { const T = tree(s, to); for (const p of uniq(s.index, T)) if (T[p] === undefined) { delete s.index[p]; delete s.work[p]; } else s.index[p] = s.work[p] = T[p]; }
   const ch = applyTree(s, tree(s, from), tree(s, to));
   s.head = isBranch ? { branch: name } : { detached: to };
   log(s, 'HEAD', from, to, `checkout: moving from ${fromName} to ${name}`);
@@ -419,7 +398,6 @@ export function switchTo(s0, name, { create = false, detach = false, start = 'HE
 }
 export const checkout = (s, rev, o = {}) => (rev in s.branches || o.create || s.remoteRefs['origin/' + rev] ? switchTo(s, rev, o) : switchTo(s, rev, { detach: true }));
 
-// ---------- merge ----------
 function mergeName(s, rev) {
   if (rev in s.remoteRefs) return `Merge remote-tracking branch '${rev}'`;
   return `Merge ${rev in s.branches ? 'branch' : 'commit'} '${rev}'`;
@@ -447,7 +425,6 @@ export function merge(s0, rev, { noFF = false, ffOnly = false, message, reflogAs
 function threeWay(s0, s, ev, { base, theirsTree, lt, verb, parents, message, reflogMsg, op }) {
   const H = headTree(s);
   if (indexDirty(s)) {
-    // так делает git: отказ, но в reflog HEAD остаётся запись "updating HEAD"
     const r = fail(verb === 'merge' ? s : s0, over(verb, uniq(H, s.index).filter((p) => s.index[p] !== H[p])));
     if (verb === 'merge') log(s, 'HEAD', headHash(s), headHash(s), `${reflogMsg.split(':')[0]}: updating HEAD`);
     return r;
@@ -490,7 +467,6 @@ function abortOp(s0, type) {
 }
 export const mergeAbort = (s) => abortOp(s, 'merge');
 
-// ---------- revert ----------
 export function revert(s0, rev) {
   const s = cp(s0), ev = [], h = resolve(s, rev);
   if (s.op) return fail(s0, 'error: revert is already in progress');
@@ -508,7 +484,6 @@ export function revertContinue(s0) {
   return commit(s0, {});
 }
 
-// ---------- reset ----------
 export function reset(s0, rev = 'HEAD', mode = 'mixed') {
   const s = cp(s0), ev = [], target = resolve(s, rev);
   if (!target) return fail(s0, `fatal: ambiguous argument '${rev}': unknown revision`);
@@ -518,7 +493,6 @@ export function reset(s0, rev = 'HEAD', mode = 'mixed') {
   if (mode !== 'soft') { s.index = { ...T }; s.op = null; }
   const gone = [];
   if (mode === 'hard') {
-    // отслеживаемые (в индексе) приводятся к снимку, неотслеживаемые не трогаются
     for (const p of K(oldIndex)) if (!(p in T) && p in s.work) { delete s.work[p]; gone.push(p); }
     for (const p of K(T)) if (s.work[p] !== T[p]) { s.work[p] = T[p]; gone.push(p); }
     ev.push({ type: 'files_discarded', paths: gone.sort() });
@@ -530,7 +504,6 @@ export function reset(s0, rev = 'HEAD', mode = 'mixed') {
   return res(s, out, ev);
 }
 
-// ---------- clean ----------
 export function clean(s0, { force = false, dirs = false, dryRun = false, ignored = false } = {}) {
   if (!force && !dryRun) return fail(s0, 'fatal: clean.requireForce is true and -f not given: refusing to clean');
   const s = cp(s0), st = status(s);
@@ -547,7 +520,6 @@ export function clean(s0, { force = false, dirs = false, dryRun = false, ignored
   return res(dryRun ? s0 : s, shown.map((p) => (dryRun ? 'Would remove ' : 'Removing ') + p).join('\n'), dryRun ? [] : [{ type: 'files_deleted', paths: cand }]);
 }
 
-// ---------- stash ----------
 export function stashPush(s0, { untracked = false, message } = {}) {
   const s = cp(s0), h = headHash(s), H = headTree(s), st = status(s);
   if (!h) return fail(s0, 'You do not have the initial commit yet');
@@ -578,7 +550,7 @@ export function stashApply(s0, { pop = false, n = 0 } = {}) {
     if (c) { s.index[p] = { conflict: { base: c.base, ours: c.ours, theirs: c.theirs } }; s.work[p] = c.text; continue; }
     if (m.tree[p] === undefined) { delete s.work[p]; if (!(p in e.index)) delete s.index[p]; continue; }
     s.work[p] = m.tree[p];
-    if (!(p in base) && p in e.index) s.index[p] = m.tree[p]; // новый файл из stash остаётся добавленным
+    if (!(p in base) && p in e.index) s.index[p] = m.tree[p];
   }
   Object.assign(s.work, e.untracked);
   const cs = K(m.conflicts);
@@ -592,7 +564,6 @@ export function stashApply(s0, { pop = false, n = 0 } = {}) {
 }
 export const stashPop = (s, o = {}) => stashApply(s, { ...o, pop: true });
 
-// ---------- remote: отдельное состояние {url, commits, branches} ----------
 export const initRemote = (url = 'origin') => ({ url, commits: {}, branches: {} });
 export function cloneRemote(remote, { user = 'you' } = {}) {
   const s = init({ user });
@@ -607,6 +578,11 @@ export function cloneRemote(remote, { user = 'you' } = {}) {
   }
   return s;
 }
+const PUSH_HINT = {
+  'fetch first': "hint: Updates were rejected because the remote contains work that you do not\nhint: have locally. This is usually caused by another repository pushing to\nhint: the same ref. If you want to integrate the remote changes, use\nhint: 'git pull' before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.",
+  'non-fast-forward': "hint: Updates were rejected because the tip of your current branch is behind\nhint: its remote counterpart. If you want to integrate the remote changes,\nhint: use 'git pull' before pushing again.\nhint: See the 'Note about fast-forwards' in 'git push --help' for details.",
+  stale: "hint: Integrate the remote changes (e.g. 'git pull ...') before pushing again.",
+};
 export function push(s0, remote0, { branch: b, force = false, lease = false, setUpstream = false } = {}) {
   const s = cp(s0), remote = cp(remote0);
   b ||= s.head.branch;
@@ -614,10 +590,9 @@ export function push(s0, remote0, { branch: b, force = false, lease = false, set
   const out = (r) => ({ ...r, remote: r.ok ? remote : remote0 });
   if (!L) return out(fail(s0, `error: src refspec ${b} does not match any`));
   if (R === L) return out(res(s0, 'Everything up-to-date'));
-  // --force-with-lease: перезапишет, только если remote там, где мы его последний раз видели
   if (R && !isAncestor(s, R, L) && (!force || (lease && s.remoteRefs['origin/' + b] !== R))) {
     const why = force ? 'stale info' : s.commits[R] ? 'non-fast-forward' : 'fetch first';
-    const r = fail(s0, ` ! [rejected]        ${b} -> ${b} (${why})\nerror: failed to push some refs to '${remote.url}'\nhint: Integrate the remote changes (e.g. 'git pull ...') before pushing again.`);
+    const r = fail(s0, ` ! [rejected]        ${b} -> ${b} (${why})\nerror: failed to push some refs to '${remote.url}'\n${PUSH_HINT[why] || PUSH_HINT.stale}`);
     r.events.push({ type: 'push_rejected', branch: b, reason: why });
     return out(r);
   }
@@ -634,7 +609,6 @@ export function fetch(s0, remote) {
   for (const b of K(remote.branches)) if (s.remoteRefs['origin/' + b] !== remote.branches[b]) { upd.push(b); s.remoteRefs['origin/' + b] = remote.branches[b]; }
   return res(s, upd.map((b) => `   -> origin/${b}`).join('\n'), [{ type: 'fetched', branches: upd }]);
 }
-// mode: 'merge' (pull.rebase=false), 'ff-only'; без mode расходящиеся ветки - отказ, как в git 2.27+
 export function pull(s0, remote, { mode, reflogAs = 'pull' } = {}) {
   const f = fetch(s0, remote), s = f.state, b = s.head.branch, up = s.upstream[b] || 'origin/' + b;
   if (!s.remoteRefs[up]) return fail(s, `There is no tracking information for the current branch.`);
@@ -645,8 +619,6 @@ export function pull(s0, remote, { mode, reflogAs = 'pull' } = {}) {
   return { ...r, output: [f.output, r.output].filter(Boolean).join('\n'), events: [...f.events, ...r.events] };
 }
 
-// ---------- проверка победы по состоянию ----------
-// spec - массив проверок {type: file|committed|clean|branch|head|history|tracked|noConflicts|stash|pushed|remote, ...}, см. README
 export function invariants(s, spec, { remote } = {}) {
   const msgs = (set) => [...set].map((h) => s.commits[h].message);
   const has = (set, m) => msgs(set).some((x) => x === m || subject(x) === m);

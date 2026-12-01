@@ -1,4 +1,3 @@
-// Стайлгайд: тема, повтор реакции героя, hex каждого токена в каждой теме.
 import { initTheme, initMenu } from './common.js';
 initTheme(); initMenu();
 document.querySelectorAll('[data-replay]').forEach((b) => b.addEventListener('click', () => {

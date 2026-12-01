@@ -1,4 +1,3 @@
-// Общее для всех страниц: тема, меню рамки, плашка языка. Все обработчики - addEventListener.
 import { track } from './track.js';
 
 export const store = {
@@ -28,7 +27,6 @@ export function initMenu() {
   document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target) && e.target !== toggle && !toggle.contains(e.target)) menu.hidden = true; });
 }
 
-// "This page is available in English": только по языку браузера, без редиректа, закрывается навсегда
 export function initBanner() {
   const b = document.querySelector('[data-banner]');
   if (!b || store.get('gt:banner-closed')) return;
@@ -45,13 +43,11 @@ export function initBanner() {
 
 export async function copyText(text, el) {
   try { await navigator.clipboard.writeText(text); return true; } catch (e) {
-    // отказ clipboard (нет жеста, WebView): выделяем текст, человек копирует сам
     if (el) { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); el.focus?.(); }
     return false;
   }
 }
 
-// знак раскрытия у <summary>: "+" закрыто, "-" открыто (разметка ставит "+", без JS знак остаётся "+")
 document.addEventListener('toggle', (e) => {
   const d = e.target;
   if (!(d instanceof HTMLDetailsElement)) return;

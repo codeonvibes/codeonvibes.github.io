@@ -12,6 +12,7 @@ const GD = document.getElementById('gt-data');
 const D = GD.dataset.src ? await (await fetch(GD.dataset.src)).json() : JSON.parse(GD.textContent);
 for (const j of [].concat(D.js || [])) await import(j);
 const t = (id) => (id in D.strings ? D.strings[id] : id);
+const emit = (d) => document.dispatchEvent(new CustomEvent('gt-hp', { detail: d }));
 const SC = new Map(D.screens.map((s) => [s.id, s]));
 const ORDER = D.screens.map((s) => s.id);
 const ANCHOR = Object.fromEntries(D.screens.filter((s) => s.anchor).map((s) => [s.id, s.anchor]));
@@ -149,6 +150,7 @@ function show(id, { push = false, focus = true } = {}) {
   if (focus) $('h2', sec)?.focus({ preventScroll: true });
   blink(sec);
   hit(location.pathname + '#s-' + id);
+  emit(0);
 }
 
 function enter(sc, sec, m) {
@@ -294,6 +296,7 @@ function doMove(sc, sec, m, key, def0, { solved = false } = {}) {
     def.pulseIfAlone.forEach((a) => { const b = $(`[data-act="${a}"]`, sec); if (b) { b.classList.remove('pulse-once'); void b.offsetWidth; b.classList.add('pulse-once'); } });
   }
   $$(`.tap[data-tap="${key.split(':')[1]}"]`, sec).forEach((el) => el.classList.add('used'));
+  emit({ ok: !def?.erase && null, win: m.won });
   track('move', { screen: sc.id, move: key });
 }
 function stepBack(sc, sec, m) {
@@ -317,7 +320,7 @@ function pickBet(sc, sec, m, id) {
   P[sc.betKey || 'bet'] = id; save();
   if (sc.grid?.right) { (P.grids ||= {})[sc.grid.key] = id === sc.grid.right ? '■' : '□'; save(); }
   if (!m.done.includes('bet')) m.done.push('bet');
-  markBet(sec, sc.betKey); syncService(sc, sec, m);
+  markBet(sec, sc.betKey); syncService(sc, sec, m); emit({});
   track('bet_pick', { screen: sc.id, option: id, friend });
 }
 
@@ -336,6 +339,7 @@ function setStep(sc, sec, m, i, { silent = false } = {}) {
   if (nb) { nb.hidden = i >= sc.steps.length - 1; nb.textContent = t('ui.next').replace('{n}', String(i + 2 - off)).replace('{m}', String(sc.steps.length - off)); }
   if (!silent) history.replaceState({ s: sc.id, step: i }, '', location.pathname + location.search + hashOf(sc.id));
   syncService(sc, sec, m);
+  if (!silent) emit({});
 }
 
 const nextSlot = (m, n) => { for (let i = 0; i < n; i++) if (!m.fill[i]) return i; return -1; };
@@ -419,6 +423,7 @@ function give(sc, sec, m, { solved = false } = {}) {
   drawSlots(sc, sec, m);
   $$('[data-outcome]', sec).forEach((el) => el.classList.remove('on'));
   run(sec, () => { applySet(sec, m, set); if (oc.set) applySet(sec, m, oc.set); drawSlots(sc, sec, m); if (solved && oc.second) secondMove(sc, sec, m, { solved }); const oe = $(`[data-outcome="${oc.id}"]`, sec); if (oe) oe.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' }); }, 1200); /* 01.12 плейтест: ответ агента - в поле зрения */
+  emit({ ok: win, win: win && !oc.second });
   track('give', { screen: sc.id, outcome: oc.id, win, solved });
 }
 function secondMove(sc, sec, m, { solved = false } = {}) {
@@ -437,6 +442,7 @@ function secondMove(sc, sec, m, { solved = false } = {}) {
   const set = Object.fromEntries(R.worlds.map((w) => [w, w === R.hero ? { state: oc.second.state, hero: `coder:${win ? 'straight' : 'think'}:${R.type}` } : { state: oc.second.state }]));
   drawSlots(sc, sec, m);
   run(sec, () => { applySet(sec, m, set); if (oc.second.set) applySet(sec, m, oc.second.set); drawSlots(sc, sec, m); }, 1200);
+  emit({ ok: win, win });
   track('give', { screen: sc.id, outcome: oc.id + ':2', win, solved });
 }
 
@@ -672,3 +678,4 @@ function boot() {
 }
 boot();
 document.documentElement.classList.add('gt-ready');
+setTimeout(() => import('./helper.js').then((h) => h.init({ t, SC, M, sectionOf, isReady, cur: () => cur })).catch(() => { }), 400);

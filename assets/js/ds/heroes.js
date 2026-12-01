@@ -17,9 +17,9 @@ function mitten(p, prev, thumb = 1) {
     P('M-3 -6 C5 -8 11 -4 11 0 C11 5 5 8 -3 6 Z', K.paper, K.ink, W2) +
     P(thumb > 0 ? 'M1 -6 C2 -12 7 -13 9 -9' : 'M1 6 C2 12 7 13 9 9', K.paper, K.ink, W2) + `</g>`;
 }
-const arm = (pts, r = 5, fill = K.fill, thumb = 1) => P(limbD(pts, r), fill, K.ink, W2) + mitten(pts[pts.length - 1], pts[pts.length - 2], thumb);
+export const arm = (pts, r = 5, fill = K.fill, thumb = 1) => P(limbD(pts, r), fill, K.ink, W2) + mitten(pts[pts.length - 1], pts[pts.length - 2], thumb);
 
-function brows(type, x1, x2, y) {
+export function brows(type, x1, x2, y) {
   switch (type) {
     case undefined: case '': return '';
     case 'worried': return P(`M${x1 - 7} ${y + 2} L${x1 + 5} ${y - 4} M${x2 + 7} ${y + 3} L${x2 - 5} ${y - 4}`, 'none', K.ink, W2);
@@ -29,7 +29,7 @@ function brows(type, x1, x2, y) {
     default: return P(`M${x1 - 6} ${y + 1} Q${x1} ${y - 3} ${x1 + 6} ${y} M${x2 - 6} ${y} Q${x2} ${y - 4} ${x2 + 6} ${y + 2}`, 'none', K.ink, W2);
   }
 }
-function mouth(type, x, y) {
+export function mouth(type, x, y) {
   switch (type) {
     case 'grin': return P(`M${x - 13} ${y - 3} Q${x + 1} ${y + 18} ${x + 12} ${y - 1} Q${x} ${y + 2} ${x - 13} ${y - 3} Z`, K.ink, K.ink, W2);
     case 'scream': return P(`M${x - 6} ${y - 4} Q${x + 1} ${y - 7} ${x + 7} ${y - 3} Q${x + 9} ${y + 10} ${x + 1} ${y + 13} Q${x - 8} ${y + 10} ${x - 6} ${y - 4} Z`, K.ink, K.ink, W2);

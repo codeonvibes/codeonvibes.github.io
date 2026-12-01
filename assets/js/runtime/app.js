@@ -306,6 +306,7 @@ function drawSlots(sc, sec, m) {
     box.setAttribute('aria-label', `${t('ui.slotPart').replace('{n}', i + 1).replace('{m}', sc.slots.length)}: ${box.textContent}`);
     const tl = $('[data-slot]', li); if (tl) tl.hidden = st !== 'is-active';
   });
+  const sw = $('[data-slot-swap]', sec); if (sw) sw.hidden = ns >= 0 || locked || sc.slots.every((s) => s.fixed);
   $('[data-slots]', sec)?.classList.toggle('is-busy', !!busy);
   const give = $('[data-give]', sec);
   if (give) { give.hidden = (ns >= 0 && !sc.sendMissText) || !!m.outcome; give.setAttribute('aria-disabled', String(ns >= 0)); }
@@ -325,11 +326,9 @@ function putTile(sc, sec, m, id) {
   track('tile', { screen: sc.id, slot: i, tile: id });
 }
 function clearFrom(sc, sec, m, i) {
-  if (busy || m.outcome?.win) return;
-  if (m.outcome) {
-    m.outcome = null; m.worlds = fresh(sc).worlds; redrawAll(sec, m); m.fill[i] = null; drawSlots(sc, sec, m); return;
-  }
-  for (let k = i; k < sc.slots.length; k++) if (!sc.slots[k].fixed) m.fill[k] = null;
+  if (busy || m.outcome?.win || sc.slots[i].fixed) return;
+  if (m.outcome) { m.outcome = null; m.worlds = fresh(sc).worlds; redrawAll(sec, m); }
+  m.fill[i] = null;
   drawSlots(sc, sec, m);
 }
 function tilesBack(sc, sec, m) {

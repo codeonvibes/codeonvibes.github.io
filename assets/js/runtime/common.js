@@ -54,3 +54,5 @@ document.addEventListener('toggle', (e) => {
   const mk = d.querySelector(':scope > summary [data-mk]');
   if (mk) mk.textContent = d.open ? '-' : '+';
 }, true);
+
+if (typeof document !== "undefined") document.addEventListener("touchstart", () => {}, { passive: true });

@@ -21,6 +21,8 @@ export const CI = (x, y, r, fill = K.paper, w = W2, stroke = K.ink) => `<circle 
 export const EL = (x, y, rx, ry, fill = K.paper, w = W1) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" style="${st(fill, K.ink, w)}"/>`;
 export const SK = (d, fill = K.paper, w = W2, stroke = K.ink, extra = '') =>
   `<path d="${d}" style="${st(fill, stroke, w)}" stroke-linejoin="round" stroke-linecap="round" filter="url(#rough-still)" ${extra}/>`;
+export const SQ = (on, i) => (on ? ` seq" style="--i:${i}` : '');
+export const POP = (x, y, s) => `<g class="ev pop seq" style="--o:${x}px ${y}px">${s}</g>`;
 export const LN = (d, stroke = K.ink, w = W3, extra = '') =>
   `<path d="${d}" style="${st('none', stroke, w)}" stroke-linejoin="round" stroke-linecap="round" filter="url(#rough-line)" ${extra}/>`;
 export const rr = (x, y, w, h, r = 10) =>

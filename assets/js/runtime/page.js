@@ -9,3 +9,7 @@ document.querySelectorAll('[data-copy]').forEach((b) => b.addEventListener('clic
 }));
 document.querySelectorAll('[data-hook]').forEach((a) => a.addEventListener('click', () => track('hook_pick', { card: a.dataset.hook })));
 hit(location.pathname);
+document.querySelectorAll('[data-clear-all]').forEach((b) => b.addEventListener('click', () => {
+  try { for (const st of [localStorage, sessionStorage]) Object.keys(st).filter((k) => k.startsWith('gt:')).forEach((k) => st.removeItem(k)); } catch (e) { /* хранилище недоступно - стирать нечего */ }
+  const out = document.querySelector('[data-clear-out]'); if (out) out.textContent = out.dataset.ok;
+}));

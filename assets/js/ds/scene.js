@@ -1,10 +1,10 @@
-import { K, W1, W2, W3, f1, P, SK, LN, H, HT, TX, MT, CI, rr, esc } from './svg.js';
+import { K, W1, W2, W3, f1, P, SK, LN, H, HT, TX, MT, CI, rr, esc, SQ } from './svg.js';
 import { heroSvg } from './heroes.js';
 import { bookClosed, bookOpen, BOOK_W, handWidth, wrapHand } from './book.js';
 import { branchGrow, sheetsPending, sheetsFade, stampHit, NAME_DX } from './branch.js';
 import { heroTag } from './tag.js';
 import * as G from '../engine/git-sim.js';
-import { ccView, authorMark, discardBtn, photos, PHOTOS_W, noteSheet as noteText, NOTE_W as NOTE_TEXT_W } from './parts/checkpoint.js';
+export const CP = {};
 import { editorTab, TAB_W, envelopeIcon, KONV_W, envelopeView, snapView } from './envelope.js';
 import { reflogView } from './reflog.js';
 import { noteSheet, propSvg, NOTE_W, PROP_W } from './props.js';
@@ -25,6 +25,9 @@ export function siteOf(files) {
 }
 
 export function laptop(x, y, site, opt = {}) {
+  return `<g class="site-box" data-sig="${esc(JSON.stringify(site))}">${laptopBody(x, y, site, opt)}</g>`;
+}
+function laptopBody(x, y, site, opt = {}) {
   const w = opt.w || 176, h = opt.h || 112;
   let g = SK(rr(x, y, w, h, 10), K.paper, W2) + LN(`M${x} ${y + 18} H${x + w}`, K.ink, W3) +
     [10, 20, 30].map((d) => `<circle cx="${x + d}" cy="${y + 9}" r="2.6" style="fill:none;stroke:${K.ink};stroke-width:${W3}"/>`).join('');
@@ -101,13 +104,14 @@ export function graph(x, y, commits, opt = {}) {
   const sheetOpt = () => { if (!sh || sheetsUsed) return {}; sheetsUsed = true; return { sheets: sh.n, from: sh.from, desk: sh.desk, sheetsDelay: sh.delay }; };
   const firstFresh = main.findIndex((c) => c.fresh);
   const firstTrace = main.findIndex((c) => c.trace);
+  const grew = firstFresh > 0 || commits.some((c) => c.branch && c.fresh), sq = (i) => SQ(grew, i);
   const lineEnd = firstFresh > 0 ? x0 + step * (firstFresh - 1) + 11 : firstTrace > 0 ? x0 + step * (firstTrace - 1) + 11 : x1 + 20;
   let g = LN(`M${x0 - 20} ${y} H${lineEnd}`, K.main, W3);
   if (firstTrace > 0) g += `<g class="ev fade">${LN(`M${lineEnd} ${y} H${x0 + step * (main.length - 1)}`, K.mute, W3, 'stroke-dasharray="4 6"')}</g>`;
   if (opt.cloud) {
     const xs0 = x0 + step * opt.cloud.from, xs1 = x0 + step * opt.cloud.to, cx0 = Math.min(xs0 - 22, (xs0 + xs1) / 2 - 40), cx1 = Math.max(xs1 + 22, (xs0 + xs1) / 2 + 40);
     g += `<g class="cloud">${cloudShape(cx0, cx1, y - 98)}${HT((cx0 + cx1) / 2, y - 62, opt.cloud.label || 'GitHub', SIZE.hand, 'middle', K.ink2)}</g>`;
-    if (opt.cloud.grew) g += `<g class="ev fade">${LN(`M${xs1 + 16} ${y - 12} Q${xs1 + 24} ${y - 36} ${xs1 + 12} ${y - 54}`, K.ink, W2)}${LN(`M${xs1 + 6} ${y - 48} L${xs1 + 12} ${y - 55} L${xs1 + 19} ${y - 50}`, K.ink, W2)}</g>`;
+    if (opt.cloud.grew) g += `<g class="ev draw${sq(1)}">${LN(`M${xs1 + 16} ${y - 12} Q${xs1 + 24} ${y - 36} ${xs1 + 12} ${y - 54}`, K.ink, W2, 'pathLength="1"')}</g><g class="ev fade seq" style="--i:${grew ? 3 : 0}">${LN(`M${xs1 + 6} ${y - 48} L${xs1 + 12} ${y - 55} L${xs1 + 19} ${y - 50}`, K.ink, W2)}</g>`;
   }
   if (opt.ghost) g += `<circle cx="${x1}" cy="${y}" r="10" style="fill:none;stroke:${K.mute};stroke-width:${W3}" stroke-dasharray="4 5"/>` + HT(x1, y + 38, opt.ghost, SIZE.hand, 'middle', K.mute);
   main.forEach((c, i) => {
@@ -121,24 +125,24 @@ export function graph(x, y, commits, opt = {}) {
     else if (c.fresh && i > 0) {
       const last = i === main.length - 1;
       inner = branchGrow(cx - step, y, cx, y, '', { kind: 'main', fill: isHead ? K.mainf : K.paper, label: words, ...sheetOpt() }) +
-        (last ? `<g class="ev bg-name">${LN(`M${cx + 11} ${y} H${cx + 20}`, K.main, W3)}</g>` : LN(`M${cx + 11} ${y} H${cx + step - 11}`, K.main, W3)) +
+        (last ? `<g class="ev bg-name seq" style="--i:0">${LN(`M${cx + 11} ${y} H${cx + 20}`, K.main, W3)}</g>` : LN(`M${cx + 11} ${y} H${cx + step - 11}`, K.main, W3)) +
         (opt.stamp ? stampHit(cx, y) : '');
     } else inner = dot(cx, y, c.kind || (isHead ? 'cur' : '')) + words;
     const dotTap = opt.tapDots?.[c.hash];
-    g += dotTap ? `<g class="tap${opt.tapUsed?.[dotTap] ? ' used' : ' pulse'}" data-tap="${dotTap}" role="button" tabindex="0" aria-label="${esc(c.message || c.label || c.hash)}">${inner}<circle cx="${cx}" cy="${y}" r="28" style="fill:transparent"/></g>`
-      : opt.tap ? `<g class="tap" data-tap="commit" data-commit="${c.hash}" role="button" tabindex="0" aria-label="${esc(opt.dotAria ? opt.dotAria(c) : c.label || c.hash)}">${inner}<circle cx="${cx}" cy="${y}" r="28" style="fill:transparent"/></g>` : inner;
+    g += `<g data-key="c:${c.hash}">` + (dotTap ? `<g class="tap${opt.tapUsed?.[dotTap] ? ' used' : ' pulse'}" data-tap="${dotTap}" role="button" tabindex="0" aria-label="${esc(c.message || c.label || c.hash)}">${inner}<circle cx="${cx}" cy="${y}" r="28" style="fill:transparent"/></g>`
+      : opt.tap ? `<g class="tap" data-tap="commit" data-commit="${c.hash}" role="button" tabindex="0" aria-label="${esc(opt.dotAria ? opt.dotAria(c) : c.label || c.hash)}">${inner}<circle cx="${cx}" cy="${y}" r="28" style="fill:transparent"/></g>` : inner) + '</g>';
     c._x = cx;
   });
   for (const c of main) {
     const tgt = c.revertOf && main.find((m) => m.hash === c.revertOf);
     if (!tgt || c.trace) continue;
     const a = c._x - 8, b = tgt._x + 8, my = y + 24;
-    g += `<g class="ev fade">${LN(`M${a} ${y + 12} Q${(a + b) / 2} ${my + 8} ${b} ${y + 12}`, K.ink2, W3, 'stroke-dasharray="4 5"')}${LN(`M${b + 2} ${y + 21} L${b} ${y + 12} L${b + 9} ${y + 14}`, K.ink2, W3)}</g>`;
+    g += `<g class="ev wipe-l${sq(1)}">${LN(`M${a} ${y + 12} Q${(a + b) / 2} ${my + 8} ${b} ${y + 12}`, K.ink2, W3, 'stroke-dasharray="4 5"')}${LN(`M${b + 2} ${y + 21} L${b} ${y + 12} L${b + 9} ${y + 14}`, K.ink2, W3)}</g>`;
   }
   if (opt.lineName && main.length) g += `<g class="line-name">${MT(x0 + 18, y - 9, opt.lineName, SIZE.mono, 'start', K.main)}</g>`;
   for (const [name, hash] of Object.entries(opt.refs || {})) {
     const c = main.find((m) => m.hash === hash);
-    if (c) g += `<g class="ev fade">${MT(c._x + 16, y - 16, name, SIZE.mono, 'start', K.branch)}</g>`;
+    if (c) g += `<g class="ev fade${sq(1)}" data-key="r:${esc(name)}">${MT(c._x + 16, y - 16, name, SIZE.mono, 'start', K.branch)}</g>`;
   }
   br.forEach((c, i) => {
     const base = main.find((m) => m.hash === c.parent) || main[main.length - 1];
@@ -146,14 +150,14 @@ export function graph(x, y, commits, opt = {}) {
     if (c.fresh) g += branchGrow(b0, y, bx, by, c.branch, sheetOpt());
     else {
       const prev = br.slice(0, i).find((m) => m.hash === c.parent && m.branch === c.branch);
-      g += (prev ? LN(`M${prev._x + 11} ${by} H${bx - 11}`, K.branch, W3) : LN(`M${b0} ${y} C${b0 + 20} ${y - 10} ${bx - 24} ${by} ${bx} ${by}`, K.branch, W3)) + dot(bx, by, 'branch');
+      g += (prev ? LN(`M${prev._x + 11} ${by} H${bx - 11}`, K.branch, W3) : LN(`M${b0} ${y} C${b0 + 20} ${y - 10} ${bx - 24} ${by} ${bx} ${by}`, K.branch, W3)) + `<g data-key="c:${c.hash}">${dot(bx, by, 'branch')}</g>`;
       if (!br.slice(i + 1).some((m) => m.branch === c.branch)) g += MT(bx + NAME_DX, by + 6, c.branch, SIZE.mono, 'start', K.branch);
     }
     c._x = bx; c._y = by;
   });
   const head = commits.find((c) => c.hash === opt.head);
-  if (head && opt.pin !== false) g += `<g class="ev pin" aria-hidden="true">${pinShape(head._x, (head._y ?? y) - 14)}</g>`;
-  if (head && opt.headName) g += `<g class="ev pin">${(head._y ?? y) > 70 ? MT(head._x, (head._y ?? y) - 60, opt.headName, SIZE.mono, 'middle', K.main) : MT(head._x + 17, (head._y ?? y) - 30, opt.headName, SIZE.mono, 'start', K.main)}</g>`;
+  if (head && opt.pin !== false) g += `<g class="ev pin${sq(2)}" data-key="pin" aria-hidden="true">${pinShape(head._x, (head._y ?? y) - 14)}</g>`;
+  if (head && opt.headName) g += `<g class="ev pin${sq(2)}" data-key="hn">${(head._y ?? y) > 70 ? MT(head._x, (head._y ?? y) - 60, opt.headName, SIZE.mono, 'middle', K.main) : MT(head._x + 17, (head._y ?? y) - 30, opt.headName, SIZE.mono, 'start', K.main)}</g>`;
   return g;
 }
 export function graphWidth(nMain, opt = {}) { return 60 + (opt.step || 66) * (Math.max(nMain, 1) - 1 + (opt.ghost ? 1 : 0)) + (opt.branches ? 90 : 0); }
@@ -275,7 +279,7 @@ function papers(x, F, spec, state, t, opt) {
     list.forEach((d, i) => {
       const cx = x + 80 + i * 152, [file, ...rest] = t(d.label).split(' - ');
       const body = sheet(cx - 22, F - 58, i % 2 ? 3 : -3) + MT(cx, F - 86, file, SIZE.mono, 'middle') + TX(cx, F - 66, rest.join(' - '), SIZE.text, 'middle', K.ink2) +
-        (d.by ? authorMark(cx, F - 110, d.by.who, t(d.by.text), 'middle') : '');
+        (d.by ? CP.authorMark(cx, F - 110, d.by.who, t(d.by.text), 'middle') : '');
       g += wrap(d, body, `<rect x="${cx - 74}" y="${F - 106}" width="148" height="106" style="fill:transparent"/>`);
     });
     return g;
@@ -295,7 +299,7 @@ function papers(x, F, spec, state, t, opt) {
     p += LN(`M${px + 14} ${yy - 6} H${px + 24} M${px + 19} ${yy - 11} V${yy - 1}`, K.site, W2) + TX(px + 32, yy, line, SIZE.text, 'start', K.ink);
     yy += 24;
   }
-  if (openD.by) p += authorMark(px + 14, py + ph - 12, openD.by.who, t(openD.by.text));
+  if (openD.by) p += CP.authorMark(px + 14, py + ph - 12, openD.by.who, t(openD.by.text));
   g += `<g class="ev paper-open">${p}</g>`;
   return g;
 }
@@ -411,7 +415,7 @@ export function scmPanel(x, F, spec, state, t) {
     if (spec.discard) row += undoIcon(x + SCM_W - 34, ry + 2);
     g += tap[e.path] ? `<g class="tap${marks[e.path] ? ' used' : spec.hlRows && !spec.hlRows.includes(e.path) ? '' : ' pulse'}" data-tap="${tap[e.path]}" role="button" tabindex="0" aria-label="${esc(e.code + ' ' + e.path)}">${row}<rect x="${x + 4}" y="${ry - 12}" width="${SCM_W - 8}" height="52" style="fill:transparent"/></g>` : row;
     const rd = spec.rowDiscard?.[e.path];
-    if (rd) g += discardBtn(x + SCM_W - 40, ry, { tap: rd.tap, off: rd.off ? { tap: rd.tap, text: t(rd.off) } : null, label: 'Discard ' + e.path, used: marks[rd.tap] });
+    if (rd) g += CP.discardBtn(x + SCM_W - 40, ry, { tap: rd.tap, off: rd.off ? { tap: rd.tap, text: t(rd.off) } : null, label: 'Discard ' + e.path, used: marks[rd.tap] });
   });
   if (hasU) g += TX(x + 14, y + 34 + Math.min(rows.length, 3) * rowH + 18, t(spec.legendU), SIZE.text, 'start', K.ink2);
   return g;
@@ -446,7 +450,9 @@ export function diffView(spec, state, t, opt = {}) {
   const d = spec.diff, rows = diffRows(state, d.file, { commit: d.commit }), taps = d.taps || [], marks = spec.marks || {};
   const changed = rows.some((r) => r.op !== ' ');
   const who = (r) => { const w = r.op === '+' && (d.who || []).find((x) => r.text.includes(x.match)); return w ? `<span class="dv-who hw">${esc(t(w.text))}</span>` : ''; };
-  const line = (r) => `<span class="dv-l dv-${r.op === '-' ? 'del' : r.op === '+' ? 'add' : 'ctx'}"><span class="dv-s" aria-hidden="true">${r.op === ' ' ? '' : r.op === '-' ? '-' : '+'}</span><span class="dv-t">${esc(r.text)}${who(r)}</span></span>`;
+  let k = 0; const anim = !Object.values(marks).some(Boolean);
+  const ev = (r) => (anim && r.op !== ' ' ? ` ev" style="--i:${k++}` : '');
+  const line = (r) => `<span class="dv-l dv-${r.op === '-' ? 'del' : r.op === '+' ? 'add' : 'ctx'}${ev(r)}"><span class="dv-s" aria-hidden="true">${r.op === ' ' ? '' : r.op === '-' ? '-' : '+'}</span><span class="dv-t">${esc(r.text)}${who(r)}</span></span>`;
   let body = '';
   if (!changed) body = `<p class="dv-none">${esc(t('scene.diff.none'))}</p>`;
   else {
@@ -485,10 +491,10 @@ export function bandsView(spec, t, opt = {}) {
   return `<div class="strip bands sk" role="group" aria-label="${esc(opt.aria || '')}">${spec.bands.map((id, i) => `<p class="band band-${i}">${esc(t(id))}</p>`).join('')}</div>`;
 }
 
-const WIDTH = { trio: 420, hero: 100, hero2: 100, agent: 78, laptop: 196, desk: 76, files: 168, book: 78, chat: 100, papers: PAPERS.w, css: CSS_W, tab: TAB_W, konv: KONV_W, finder: FINDER_W, copies: COPIES_W, scm: SCM_W, phones: PHONES_W };
-Object.assign(WIDTH, { photos: PHOTOS_W, note: NOTE_W, prop: PROP_W, loose: LOOSE_W, service: SERVICE_W, spread: SPREAD_W });
+export const WIDTH = { trio: 420, hero: 100, hero2: 100, agent: 78, laptop: 196, desk: 76, files: 168, book: 78, chat: 100, papers: PAPERS.w, css: CSS_W, tab: TAB_W, konv: KONV_W, finder: FINDER_W, copies: COPIES_W, scm: SCM_W, phones: PHONES_W };
+Object.assign(WIDTH, { note: NOTE_W, prop: PROP_W, loose: LOOSE_W, service: SERVICE_W, spread: SPREAD_W });
 export function worldStrip(spec, state, t, opt = {}) {
-  if (spec.cc) return ccView(spec, state, t, opt);
+  if (spec.cc) return CP.ccView(spec, state, t, opt);
   if (spec.diff) return diffView(spec, state, t, opt);
   if (spec.plan) return planView(spec, state, t, opt);
   if (spec.bands) return bandsView(spec, t, opt);
@@ -514,7 +520,7 @@ export function worldStrip(spec, state, t, opt = {}) {
     if (k === 'graph') { const gw = graphWidth(nMain, { ghost: spec.ghost, branches: hasBranch, step }); return pending ? Math.max(gw, 214) : gw; }
     if (k === 'book' && spec.bookLines) return spec.bookWide ? BOOK_W.wide : BOOK_W.open;
     if (k === 'laptop' && spec.laptopW) return spec.laptopW + 20;
-    if (k === 'note' && spec.note?.file) return NOTE_TEXT_W;
+    if (k === 'note' && spec.note?.file) return CP.NOTE_W;
     if (k === 'files' && spec.filesW) return spec.filesW;
     return WIDTH[k];
   };
@@ -593,8 +599,8 @@ export function worldStrip(spec, state, t, opt = {}) {
     }
     if (k === 'chat') g += chat(x + 6, F, { tap: tap.chat, label: t('scene.chat.aria') });
     if (k === 'css') g += cssSheet(x, F, state, t, { deleted: spec.cssDeleted, back: spec.cssBack, lost: spec.cssLost });
-    if (k === 'photos') g += photos(x, F, spec, state, t);
-    if (k === 'note') g += spec.note?.file ? noteText(x, F, spec, state, t, wrapText) : noteSheet(x, F, spec, t);
+    if (k === 'photos') g += CP.photos(x, F, spec, state, t);
+    if (k === 'note') g += spec.note?.file ? CP.noteText(x, F, spec, state, t, wrapText) : noteSheet(x, F, spec, t);
     if (k === 'tab') g += editorTab(x, F, spec, t);
     if (k === 'konv') g += envelopeIcon(x, F, state);
     if (k === 'prop') g += propSvg(x, F, spec.prop);

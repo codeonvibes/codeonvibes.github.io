@@ -40,11 +40,11 @@ export function branchGrow(baseX, baseY, bx, by, name = '', opt = {}) {
   const col = main ? K.main : K.branch;
   const s0 = [baseX + 9.8, baseY - 4.9];
   const d = main ? `M${baseX + 11} ${baseY} H${bx - 11}` : `M${f1(s0[0])} ${f1(s0[1])} C${baseX + 24} ${baseY - 12} ${bx - 26} ${by} ${bx - 11} ${by}`;
-  let g = `<g class="ev bg-line${main ? ' flat' : ''}">${LN(d, col, W3)}</g>`;
+  let g = `<g class="ev bg-line draw${main ? ' flat' : ''}">${LN(d, col, W3, 'pathLength="1"')}</g>`;
   const n = opt.sheets && opt.from ? opt.sheets : 0, sd = opt.sheetsDelay ?? 450, arrive = sd + (n - 1) * 60 + 440;
-  g += `<g class="ev bg-dot${n ? '' : ' no-gulp'}"${n ? ` style="animation-delay:250ms,${arrive}ms"` : ''}><circle cx="${f1(bx)}" cy="${f1(by)}" r="11" style="fill:${opt.fill || K.paper};stroke:${col};stroke-width:${W2}"/></g>`;
-  if (name) g += `<g class="ev bg-name">${MT(bx + NAME_DX, by + 6, name, 18, 'start', col)}</g>`;
-  if (opt.label) g += `<g class="ev bg-name">${opt.label}</g>`;
+  g += `<g class="ev bg-dot${n ? '' : ' no-gulp'}"${n ? ` style="animation-delay:300ms,${arrive}ms"` : ''}><circle cx="${f1(bx)}" cy="${f1(by)}" r="11" style="fill:${opt.fill || K.paper};stroke:${col};stroke-width:${W2}"/></g>`;
+  if (name) g += `<g class="ev bg-name seq" style="--i:1">${MT(bx + NAME_DX, by + 6, name, 18, 'start', col)}</g>`;
+  if (opt.label) g += `<g class="ev bg-name seq" style="--i:3">${opt.label}</g>`;
   if (n) g += sheetsInto(opt.from, [bx, by], n, { delay: sd, desk: opt.desk });
   return g;
 }

@@ -2,6 +2,7 @@ import { copyText } from './common.js';
 import { track } from './track.js';
 import { readDone, readPhrases, readChapter } from './progress.js';
 import { stateOf } from './hub-state.js';
+import './hub-scenes.js';
 
 const root = document.querySelector('[data-hub]');
 let cfg = null;

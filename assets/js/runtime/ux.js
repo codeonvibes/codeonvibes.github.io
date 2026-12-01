@@ -20,8 +20,22 @@ export function reveal(sec, m, quiet) {
     target.focus({ preventScroll: true });
   }
   const r = target.getBoundingClientRect(), top = document.querySelector('.frame')?.getBoundingClientRect().bottom || 0;
-  if (r.top < top || r.bottom > innerHeight) target.scrollIntoView({ block: r.height > innerHeight * 0.6 ? 'start' : 'center', behavior: reduced() ? 'auto' : 'smooth' });
+  if (!(r.top < top || r.bottom > innerHeight)) return;
+  const far = () => target.scrollIntoView({ block: r.height > innerHeight * 0.6 ? 'start' : 'center', behavior: reduced() ? 'auto' : 'smooth' });
+  const wait = Math.max(0, (playing.get(sec) || 0) - performance.now());
+  if (!wait || reduced() || r.top < top) { far(); return; }
+  const scn = sec.querySelector('.scene')?.getBoundingClientRect();
+  const d = r.bottom - innerHeight + 16;
+  if (scn && r.height < innerHeight - top && scn.top - d >= top - 4) { scrollBy({ top: d, behavior: 'smooth' }); return; }
+  const id = sec.dataset.screen;
+  setTimeout(() => {
+    if (!sec.classList.contains('on') || sec.dataset.screen !== id) return;
+    const r2 = target.getBoundingClientRect();
+    if (r2.bottom > innerHeight || r2.top < top) target.scrollIntoView({ block: r2.height > innerHeight * 0.6 ? 'start' : 'center', behavior: 'smooth' });
+  }, wait);
 }
+const playing = new WeakMap();
+export function played(sec, ms) { playing.set(sec, Math.max(playing.get(sec) || 0, performance.now() + ms)); }
 
 export function spent(sec, m, ready) {
   if (ready) m._learned = true;

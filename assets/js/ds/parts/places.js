@@ -195,7 +195,7 @@ export function placesView(spec, state, t, opt = {}) {
   }
   if (lap) {
     if (P.bounce && out.gh) { const tip = lap.r.st.branches.main; lap.r.fresh = new Set([tip]); lap.r.freshCls = 'ev bounce'; lap.r.dy = () => -Math.round((lap.L.y - out.gh.L.y) * 0.45); lap.L = lineRow(lap.r, G0, lap.top, spec, t, opt); }
-    g += lap.m.g + lap.L.g + lap.extra;
+    g += lap.m.g + (P.bounce && out.gh ? `<g class="ev refuse">${lap.L.g}</g>` : lap.L.g) + lap.extra;
   }
   if (agr) {
     g += HT(LW / 2, agr.top + 26, t(P.agentLabel || 'scene.agentCopy'), HAND, 'middle', K.ink2) +

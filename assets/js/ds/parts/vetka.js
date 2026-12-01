@@ -1,4 +1,4 @@
-import { K, W2, W3, LN, SK, HT, MT, TX, rr, esc, f1 } from '../svg.js';
+import { K, W2, W3, LN, SK, HT, MT, TX, rr, esc, f1, SQ, POP } from '../svg.js';
 import { heroSvg } from '../heroes.js';
 import { heroTag } from '../tag.js';
 import { bookClosed, bookOpen, BOOK_W, handWidth } from '../book.js';
@@ -50,29 +50,34 @@ function tree(x0, spec, state, t, opt) {
   const { pos, main, side, tags, head } = layout(state), labels = spec.labels || {}, tap = spec.tap || {};
   const X = (p) => x0 + p.x, dirty = changesOf(state).length > 0;
   let g = '';
+  const base = spec.base ? new Set(spec.base.hashes) : null, isNew = (h) => !!base && !base.has(h);
+  const grew = side.some(isNew), sq = (i) => SQ(grew, i);
   if (main.length) g += LN(`M${x0 + 6} ${GY} H${X(pos[main[main.length - 1].hash]) + 18}`, K.main, W3);
   for (const h of side) {
     const p = pos[h], par = p.parent;
     if (!par) continue;
-    g += par.main ? LN(`M${X(par)} ${par.y} C${X(par) + 18} ${par.y - 30} ${X(p) - 22} ${p.y + 6} ${X(p) - 11} ${p.y}`, K.branch, W3) : LN(`M${X(par) + 11} ${p.y} H${X(p) - 11}`, K.branch, W3);
+    const pl = isNew(h) ? 'pathLength="1"' : '';
+    const ln = par.main ? LN(`M${X(par)} ${par.y} C${X(par) + 18} ${par.y - 30} ${X(p) - 22} ${p.y + 6} ${X(p) - 11} ${p.y}`, K.branch, W3, pl) : LN(`M${X(par) + 11} ${p.y} H${X(p) - 11}`, K.branch, W3, pl);
+    g += isNew(h) ? `<g class="ev draw">${ln}</g>` : ln;
   }
   const headHash = G.headHash(state);
   for (const [h, p] of Object.entries(pos)) {
     const c = p.c, msg = c.message.split('\n')[0], lab = labels[msg] ? t(labels[msg]) : '';
     const fill = h === headHash ? K.mainf : K.paper, stroke = p.main ? K.main : K.branch;
-    let inner = `<circle cx="${X(p)}" cy="${p.y}" r="11" style="fill:${fill};stroke:${stroke};stroke-width:${W2}"/>`;
+    let inner = `<circle data-key="c:${h}" cx="${X(p)}" cy="${p.y}" r="11" style="fill:${fill};stroke:${stroke};stroke-width:${W2}"/>`;
     if (lab) inner += p.main ? HT(X(p), p.y + 34, lab, 24, 'middle') : HT(X(p), p.y - 20, lab, 24, 'middle');
-    g += tap.graph ? `<g class="tap" data-tap="${tap.graph}" data-commit="${h}" role="button" tabindex="0" aria-label="${esc(t('ui.dotAria').replace('{label}', msg))}">${inner}<circle cx="${X(p)}" cy="${p.y}" r="26" style="fill:transparent"/></g>` : inner;
+    const dotG = tap.graph ? `<g class="tap" data-tap="${tap.graph}" data-commit="${h}" role="button" tabindex="0" aria-label="${esc(t('ui.dotAria').replace('{label}', msg))}">${inner}<circle cx="${X(p)}" cy="${p.y}" r="26" style="fill:transparent"/></g>` : inner;
+    g += isNew(h) ? POP(X(p), p.y, dotG) : dotG;
     (tags[h] || []).forEach((name, i) => {
       const isHead = name === head, tx = X(p) + TAG.dx, ty = p.main ? p.y - 12 - (tags[h].length - 1 - i) * TAG.h : p.y + 6 - i * TAG.h;
       let tg = '';
-      if (isHead) tg += `<g transform="translate(${tx + 7} ${ty + 3}) scale(.5)">${pinShape(0, 0)}</g>`;
+      if (isHead) tg += `<g data-key="pin"><g transform="translate(${tx + 7} ${ty + 3}) scale(.5)">${pinShape(0, 0)}</g></g>`;
       tg += MT(tx + (isHead ? TAG.pin : 0), ty, name, 18, 'start', name === 'main' ? K.main : K.branch);
       if (isHead && dirty) tg += p.main ? sheetM(X(p) - 44, p.y - 60) : sheetM(X(p) - 44, p.y - 16);
-      g += isHead ? `<g class="ev pin">${tg}</g>` : tg;
+      g += isHead ? `<g class="ev pin${sq(2)}" data-key="t:${esc(name)}">${tg}</g>` : isNew(h) ? `<g class="ev fade${sq(1)}" data-key="t:${esc(name)}">${tg}</g>` : `<g data-key="t:${esc(name)}">${tg}</g>`;
     });
   }
-  if (!state.head.branch && headHash && pos[headHash]) g += `<g class="ev pin">${pinShape(X(pos[headHash]), pos[headHash].y - 14)}</g>`;
+  if (!state.head.branch && headHash && pos[headHash]) g += `<g class="ev pin${sq(2)}" data-key="pin">${pinShape(X(pos[headHash]), pos[headHash].y - 14)}</g>`;
   if (spec.bar) g += bar(x0, 200, spec, state, t);
   return g;
 }

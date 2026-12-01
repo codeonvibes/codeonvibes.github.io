@@ -38,6 +38,7 @@
   "assets/js/runtime/common.js",
   "assets/js/runtime/envelope.js",
   "assets/js/runtime/habit.js",
+  "assets/js/runtime/hub-scenes.js",
   "assets/js/runtime/hub-state.js",
   "assets/js/runtime/hub.js",
   "assets/js/runtime/page.js",

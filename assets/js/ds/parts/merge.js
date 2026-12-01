@@ -1,4 +1,4 @@
-import { K, W2, W3, SK, LN, HT, TX, MT, rr, esc, f1 } from '../svg.js';
+import { K, W2, W3, SK, LN, HT, TX, MT, rr, esc, f1, SQ, POP } from '../svg.js';
 import { heroSvg } from '../heroes.js';
 import { wrapHand, handWidth } from '../book.js';
 import * as G from '../../engine/git-sim.js';
@@ -42,18 +42,19 @@ export function mgraphView(spec, state, t, opt = {}) {
   const col = (c) => (c.lane ? K.agent : K.main);
   if (M.hero) g += `<g transform="translate(52 ${F}) scale(.6)">${heroSvg(spec.hero || M.hero)}</g>`;
   let edges = '', dots = '';
+  const grew = !!base && list.some((c) => !base.has(c.hash)), sq = (i) => SQ(grew, i);
   for (const c of list) {
     c.parents.forEach((p, k) => {
       const a = byHash[p]; if (!a) return;
       const fresh = base && !base.has(c.hash);
       const d = a._y === c._y ? `M${f1(a._x + 11)} ${a._y} H${f1(c._x - 11)}` : `M${f1(a._x + 8)} ${a._y + (c._y < a._y ? -8 : 8)} C${f1(a._x + 30)} ${c._y} ${f1(c._x - 34)} ${c._y} ${f1(c._x - 11)} ${c._y}`;
-      edges += (fresh ? `<g class="ev fade">` : '') + LN(d, k ? col(a) : col(c), W3) + (fresh ? '</g>' : '');
+      edges += (fresh ? `<g class="ev draw">` : '') + LN(d, k ? col(a) : col(c), W3, fresh ? 'pathLength="1"' : '') + (fresh ? '</g>' : '');
     });
   }
   const head = G.headHash(state);
   if (state.op?.type === 'merge' && byHash[state.op.theirs] && byHash[head]) {
     const a = byHash[state.op.theirs], b = byHash[head];
-    edges += `<g class="ev fade">${LN(`M${f1(a._x + 10)} ${a._y + 6} C${f1(a._x + 40)} ${a._y + 20} ${f1(b._x + 40)} ${b._y - 20} ${f1(b._x + 12)} ${b._y - 4}`, K.mute, W2, 'stroke-dasharray="5 6"')}</g>`;
+    edges += `<g class="ev ${a._x <= b._x ? 'wipe-r' : 'wipe-l'}">${LN(`M${f1(a._x + 10)} ${a._y + 6} C${f1(a._x + 40)} ${a._y + 20} ${f1(b._x + 40)} ${b._y - 20} ${f1(b._x + 12)} ${b._y - 4}`, K.mute, W2, 'stroke-dasharray="5 6"')}</g>`;
   }
   const hl = new Set(Object.keys(marks).filter((k) => marks[k] && /^commit\./.test(k)).map((k) => t(k)));
   const dotTap = {}; for (const [k, id] of Object.entries(tap.dots || {})) dotTap[t(k)] = id;
@@ -67,21 +68,21 @@ export function mgraphView(spec, state, t, opt = {}) {
     const id = dotTap[subj(c.message)], aria = t('ui.dotAria').replace('{label}', lab || subj(c.message)), hit = `<circle cx="${f1(c._x)}" cy="${c._y}" r="28" style="fill:transparent"/>`;
     if (id) inner = tapG(id, marks[id], aria, inner, hit);
     else if (tap.graph) inner = `<g class="tap" data-tap="commit" data-commit="${c.hash}" role="button" tabindex="0" aria-label="${esc(aria)}">${inner}${hit}</g>`;
-    dots += fresh ? `<g class="ev fade">${inner}</g>` : inner;
+    dots += `<g data-key="c:${c.hash}">${fresh ? POP(f1(c._x), c._y, inner) : inner}</g>`;
   }
   const refs = {};
   for (const [b, h] of Object.entries(state.branches)) if (byHash[h]) (refs[h] ||= []).push(b);
   let names = '';
   for (const [h, bs] of Object.entries(refs)) {
     const c = byHash[h], s = bs.sort((a, b) => (a === 'main' ? -1 : b === 'main' ? 1 : a < b ? -1 : 1)).join(', ');
-    names += `<g class="ev fade">${MT(c._x + 16, c._y + (c.lane ? 6 : -14), s, 18, 'start', c.lane ? K.agent : K.main)}</g>`;
+    names += `<g class="ev fade${sq(1)}" data-key="n:${esc(bs[0])}">${MT(c._x + 16, c._y + (c.lane ? 6 : -14), s, 18, 'start', c.lane ? K.agent : K.main)}</g>`;
   }
   let pin = '';
-  if (byHash[head]) pin = `<g class="ev pin" aria-hidden="true">${pinShape(byHash[head]._x, byHash[head]._y - 13)}</g>`;
+  if (byHash[head]) pin = `<g class="ev pin${sq(2)}" data-key="pin" aria-hidden="true">${pinShape(byHash[head]._x, byHash[head]._y - 13)}</g>`;
   let desk = '';
   const rows = state.op ? [] : G.status(state).entries.filter((e) => !e.conflict);
   if (M.desk && rows.length) {
-    const sx = W - 58, sy = F - 58, d = M.desk;
+    const sx = W - 76, sy = F - 58, d = M.desk;
     const body = `<g transform="rotate(-4 ${sx + 22} ${sy + 27})">${SK(rr(sx, sy, 44, 54, 3), K.paper, W2)}${LN(`M${sx + 9} ${sy + 30} H${sx + 33} M${sx + 9} ${sy + 41} H${sx + 28}`, K.mute, W3)}</g>` +
       SK(rr(sx + 10, sy + 4, 24, 22, 5), K.paper, W2) + TX(sx + 22, sy + 21, rows[0].y.trim() || rows[0].x, 18, 'middle', K.ink, 'b') + MT(sx + 22, sy - 10, rows[0].path, 18, 'middle');
     desk = d.tap ? tapG(d.tap, marks[d.tap], d.label ? t(d.label) : rows[0].path, body, `<rect x="${sx - 14}" y="${sy - 30}" width="72" height="84" style="fill:transparent"/>`) : body;
@@ -171,7 +172,7 @@ export function conflictView(spec, state, t, opt = {}) {
   }
   const acc = C.accept ? `<div class="cf-acc" role="group" aria-label="${esc(t('scene.cf.aria'))}">${C.accept.map((a) =>
     `<button type="button" class="cf-b${marks[a.tap] ? ' found' : ' pulse'}" data-tap="${a.tap}">${esc(t(a.label))}<small>${esc(t(a.sub))}</small></button>`).join('')}</div>` : '';
-  return `<div class="strip cf sk" role="group" aria-label="${esc(opt.aria || file)}"><p class="dv-h mono">${esc(C.title ? t(C.title) : file)}</p>${acc}<div class="cf-body">${body}</div></div>`;
+  return `<div class="strip cf sk" role="group" aria-label="${esc(opt.aria || file)}"><p class="dv-h mono">${esc(C.title ? t(C.title) : file)}</p>${acc}<div class="cf-body ev cf-push">${body}</div></div>`;
 }
 export function mergeFiles(spec, state, t, opt = {}) {
   const sc = state ? G.status(state).sc : { conflicts: [], staged: [] };

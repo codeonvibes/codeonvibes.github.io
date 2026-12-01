@@ -10,7 +10,7 @@ import * as HB from './habit.js';
 
 const GD = document.getElementById('gt-data');
 const D = GD.dataset.src ? await (await fetch(GD.dataset.src)).json() : JSON.parse(GD.textContent);
-if (D.js) await import(D.js);
+for (const j of [].concat(D.js || [])) await import(j);
 const t = (id) => (id in D.strings ? D.strings[id] : id);
 const SC = new Map(D.screens.map((s) => [s.id, s]));
 const ORDER = D.screens.map((s) => s.id);
@@ -52,10 +52,56 @@ function drawWorld(sec, w, react = false) {
   const st = w.liveState || D.states[w.state];
   const focused = fig.contains(document.activeElement) ? document.activeElement.dataset?.tap : null;
   const svg = worldStrip({ ...w, labels: D.labels, word: w.word ? t(w.word) : '' }, st, t, { focus: w.focus, aria: w.title ? t(w.title) : '', states: D.states });
+  const was = react && !reduced() ? snap(fig) : null;
   $('.strip', fig).outerHTML = svg;
+  if (was) settle(fig, was, w);
   if (focused) ($(`[data-tap="${focused}"]`, fig) || $('h2', sec))?.focus();
   if (!fig.hidden) UX.marks(fig);
-  if (react && !reduced()) requestAnimationFrame(() => $$('.hero[data-react]:not([data-react=""]), .ev', fig).forEach((h) => h.classList.add('go')));
+  if (react && !reduced()) { UX.played(sec, CHOREO); requestAnimationFrame(() => go(fig)); }
+}
+function go(fig) {
+  const ev = $$('.ev:not(.still)', fig);
+  ev.forEach((e) => e.classList.add('go'));
+  $$('.ev.still.shrug', fig).forEach((e) => e.classList.add('go'));
+  $$('.hero[data-react]:not([data-react=""])', fig).forEach((h) => { h.style.setProperty('--hd', ev.length ? '660ms' : '0ms'); h.classList.add('go'); });
+}
+const CHOREO = 1000;
+const sig = (e) => e.innerHTML.replace(/<rect class="tap-mark"[^>]*>(<\/rect>)?/g, '').replace(/ (go|still|used|shrug|bump|pulse)(?=[ "])/g, '').replace(/--[a-z]+: ?[^;"]*;?/g, '');
+function keyed(fig) {
+  const svg = $('svg', fig), out = new Map();
+  if (!svg || !svg.viewBox.baseVal?.width) return out;
+  const r0 = svg.getBoundingClientRect(), k = svg.viewBox.baseVal.width / (r0.width || 1);
+  if (!r0.width) return out;
+  for (const e of $$('[data-key]', svg)) { const r = e.getBoundingClientRect(); if (r.width || r.height) out.set(e.dataset.key, { e, x: (r.left - r0.left) * k, y: (r.top - r0.top) * k, s: sig(e) }); }
+  return out;
+}
+function snap(fig) { return { keys: keyed(fig), site: $$('.strip .site-box', fig).map((s) => s.dataset.sig) }; }
+function settle(fig, was, w) {
+  const now = keyed(fig), svg = $('svg', fig), d = new Map();
+  for (const [k, n] of now) {
+    const o = was.keys.get(k);
+    if (!o) continue;
+    const dx = o.x - n.x, dy = o.y - n.y, moved = Math.abs(dx) > 1 || Math.abs(dy) > 1;
+    if (moved) d.set(n.e, [dx, dy]);
+    else if (o.s === n.s) { [n.e, ...$$('.ev', n.e)].forEach((e) => e.classList.add('still')); if (k === 'pin' && w.shrug) n.e.classList.add('shrug'); }
+    else { ghost(svg, o.e); n.e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' }); }
+  }
+  for (const [e, [dx, dy]] of d) {
+    const up = e.parentElement.closest('[data-key]'), p = up && d.get(up), x = dx - (p ? p[0] : 0), y = dy - (p ? p[1] : 0);
+    [e, ...$$('.ev', e)].forEach((c) => c.classList.add('still'));
+    if (Math.abs(x) > 1 || Math.abs(y) > 1) e.animate([{ transform: `translate(${x}px,${y}px)` }, { transform: 'none' }], { duration: 480, delay: /^(pin|hn)$/.test(e.dataset.key) ? 400 : 0, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'backwards' });
+  }
+  for (const [k, o] of was.keys) if (!now.has(k)) ghost(svg, o.e);
+  $$('.strip .site-box', fig).forEach((s, i) => { if (was.site[i] != null && s.dataset.sig !== was.site[i]) s.classList.add('ev', 'bump'); });
+}
+function ghost(svg, old) {
+  if (!svg) return;
+  const g = old.cloneNode(true);
+  g.removeAttribute('data-key'); g.setAttribute('aria-hidden', 'true'); g.style.pointerEvents = 'none';
+  $$('[data-key], [data-tap], [tabindex], .ev', g).concat(g).forEach((e) => { e.removeAttribute('data-key'); e.removeAttribute('data-tap'); e.removeAttribute('tabindex'); e.removeAttribute('role'); e.classList.remove('ev', 'go', 'tap', 'pulse'); });
+  $$('path, circle', g).forEach((p) => p.setAttribute('stroke-dasharray', '4 5'));
+  svg.appendChild(g);
+  g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400, easing: 'ease-out', fill: 'forwards' }).onfinish = () => g.remove();
 }
 function applySet(sec, m, set, react = true) {
   for (const [wid, over] of Object.entries(set || {})) {
@@ -70,7 +116,7 @@ function syncN(sec, m) {
   const scn = $('.scene', sec);
   if (scn) scn.className = scn.className.replace(/\bn\d\b/, 'n' + Object.values(m.worlds).filter((w) => !w.hidden && !w.lineOnly && !w.duo && !w.wide).length);
 }
-const redrawAll = (sec, m) => { Object.values(m.worlds).forEach((w) => drawWorld(sec, w)); syncN(sec, m); };
+const redrawAll = (sec, m, react) => { Object.values(m.worlds).forEach((w) => drawWorld(sec, w, react)); syncN(sec, m); };
 
 function parseHash(h) {
   const a = /^#([a-z0-9-]+)$/.exec(h || '');
@@ -235,11 +281,13 @@ function doMove(sc, sec, m, key, def0, { solved = false } = {}) {
   if (typeof sc.solution === 'string') { if (key === sc.solution || def?.win) m.won = true; else if (!solved) m.fails++; }
   clearTimeout(idleTimer); $('[data-idle]', sec)?.setAttribute('hidden', '');
   if (sc.betKey && def0?.id) { P[sc.betKey] = def0.id; save(); }
-  applySet(sec, m, def?.set);
-  if (def?.pop) popCommit(sec, m, def);
-  const said = def?.say && !ck;
-  if (said || ck) run(sec, () => syncService(sc, sec, m), 700);
-  else syncService(sc, sec, m);
+  const said = (def?.say || def?.says) && !ck;
+  const world = () => { applySet(sec, m, def?.set); if (def?.pop) popCommit(sec, m, def); };
+  if (said || ck) {
+    const ag = Object.values(m.worlds).filter((w) => w.agent && !w.hidden);
+    if (!reduced()) ag.forEach((w) => drawWorld(sec, { ...w, agent: 'agent:typing' }));
+    run(sec, () => { ag.forEach((w) => drawWorld(sec, m.worlds[w.id])); world(); syncService(sc, sec, m); }, 700);
+  } else { world(); syncService(sc, sec, m); }
   if (said && busy) $$(`[data-after="${key}"]`, sec).forEach((el) => el.classList.remove('on'));
   if (ck && busy) $$(`[data-after="${ck}"]`, sec).forEach((el) => el.classList.remove('on'));
   if (def?.pulseIfAlone && !def.pulseIfAlone.some((a) => m.done.includes('act:' + a))) {
@@ -278,8 +326,7 @@ function setStep(sc, sec, m, i, { silent = false } = {}) {
   m.worlds = fresh(sc).worlds;
   for (let k = 0; k <= i; k++) for (const [wid, over] of Object.entries(sc.steps[k].set || {})) m.worlds[wid] = { ...m.worlds[wid], ...over };
   if (!silent) run(sec, () => { }, 450);
-  redrawAll(sec, m);
-  if (!silent && !reduced()) requestAnimationFrame(() => $$('.hero[data-react]:not([data-react=""])', sec).forEach((h) => h.classList.add('go')));
+  redrawAll(sec, m, !silent);
   $$('[data-step]', sec).forEach((li) => li.classList.toggle('on', sc.stepsReplace ? +li.dataset.step === i : +li.dataset.step <= i));
   $$('[data-betline]', sec).forEach((s) => { s.hidden = s.dataset.betline !== P[sc.betOf || 'bet']; });
   const says = $('[data-says]', sec);
@@ -624,3 +671,4 @@ function boot() {
   addEventListener('load', () => window.scrollTo(0, 0), { once: true });
 }
 boot();
+document.documentElement.classList.add('gt-ready');

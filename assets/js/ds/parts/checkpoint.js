@@ -60,3 +60,7 @@ export function noteSheet(x, F, spec, state, t, wrap) {
   return g;
 }
 export { f1, LN };
+
+import { CP, WIDTH } from '../scene.js';
+Object.assign(CP, { ccView, authorMark, discardBtn, photos, noteText: noteSheet, NOTE_W });
+WIDTH.photos = PHOTOS_W;

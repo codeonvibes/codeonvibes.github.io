@@ -44,8 +44,8 @@ export function marks(fig) {
     if (!b) continue;
     const r = document.createElementNS(NS, 'rect');
     r.setAttribute('class', 'tap-mark');
-    const pad = 6;
-    Object.entries({ x: b.x0 - pad, y: b.y0 - pad, width: b.x1 - b.x0 + 2 * pad, height: b.y1 - b.y0 + 2 * pad, rx: 12 }).forEach(([k, v]) => r.setAttribute(k, v.toFixed(1)));
+    const pad = 6, padY = b.y1 - b.y0 < 32 ? 2 : pad;
+    Object.entries({ x: b.x0 - pad, y: b.y0 - padY, width: b.x1 - b.x0 + 2 * pad, height: b.y1 - b.y0 + 2 * padY, rx: padY < pad ? 6 : 12 }).forEach(([k, v]) => r.setAttribute(k, v.toFixed(1)));
     g.insertBefore(r, g.firstChild);
   }
 }

@@ -1,4 +1,4 @@
-export const ENDPOINT = '';
+export const ENDPOINT = 'https://functions.yandexcloud.net/d4epr1h8ju7849qbprne';
 const ORIGIN = 'https://codeonvibes.github.io';
 const W = window, N = navigator, D = document, Q = (W.gtQueue = W.gtQueue || []);
 const K = 'option move tile outcome n ok to via answer theme card place'.split(' ');

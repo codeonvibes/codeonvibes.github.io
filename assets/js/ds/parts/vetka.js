@@ -5,7 +5,7 @@ import { bookClosed, bookOpen, BOOK_W, handWidth } from '../book.js';
 import { laptop, siteOf, pinShape, changesOf } from '../scene.js';
 import { loose, LOOSE_W } from './keys.js';
 import * as G from '../../engine/git-sim.js';
-import { PARTS } from '../scene.js';
+import { PARTS, svgA11y } from '../scene.js';
 
 const SW = 420, MONO = 10.8, STEP = 100, X0 = 26, SIDE = { dx: 40, dy: 84 }, GY = 140;
 const TAG = { dx: 15, pin: 18, h: 22 };
@@ -157,7 +157,7 @@ export function vetkaStrip(spec, state, t, opt = {}) {
     }
   }
   if (spec.tag && parts.includes('hero')) g += heroTag(xs.hero + 50, F - 120, t(spec.tag), { appear: true });
-  return `<svg class="strip" viewBox="0 0 ${SW} ${H}" role="img" aria-label="${esc(opt.aria || '')}">${g}</svg>`;
+  return `<svg class="strip" viewBox="0 0 ${SW} ${H}" ${svgA11y(opt.aria, g)}>${g}</svg>`;
 }
 
 Object.assign(PARTS, { vetka: vetkaStrip });

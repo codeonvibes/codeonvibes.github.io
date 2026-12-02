@@ -78,5 +78,5 @@ export function snapView(spec, state, t, { laptop, siteOf, wrapText }, opt = {})
     if (rows.length) g += cap(236, 130, t(s.desk));
   }
   const H = low + 12;
-  return `<svg class="strip" viewBox="0 0 420 ${H}" role="img" aria-label="${esc(opt.aria || t(s.commit).replace('{files}', files.join(', ')))}">${g}</svg>`;
+  return `<svg class="strip" viewBox="0 0 420 ${H}" ${g.includes('data-tap') ? 'role="group"' : 'role="img"'} aria-label="${esc(opt.aria || t(s.commit).replace('{files}', files.join(', ')))}">${g}</svg>`;
 }

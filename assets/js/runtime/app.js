@@ -23,7 +23,7 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const memo = {};
-let cur = null, busy = null, blinkTimer = 0, idleTimer = 0;
+let cur = null, busy = null, idleTimer = 0;
 
 let P = store.get(KEY);
 if (!P || typeof P !== 'object' || Array.isArray(P) || P.schema !== 1 || P.contentRev !== D.contentRev) P = { schema: 1, contentRev: D.contentRev, screenId: null, bet: null, clean: null, grid: '', short: null, ask: null, check: null, own: null, grids: {} };
@@ -148,7 +148,6 @@ function show(id, { push = false, focus = true } = {}) {
   P.screenId = id; save();
   window.scrollTo(0, 0);
   if (focus) $('h2', sec)?.focus({ preventScroll: true });
-  blink(sec);
   hit(location.pathname + '#s-' + id);
   emit(0);
 }
@@ -261,6 +260,7 @@ function syncService(sc, sec, m) {
 
 function doMove(sc, sec, m, key, def0, { solved = false } = {}) {
   if (def0?.again && m.done.includes(key) && !m.done.includes(key + ':2')) { key += ':2'; def0 = { ...def0, ...def0.again, id: def0.id }; }
+  if (sc.lastReact && !busy && m.done.includes(key)) { m.done = m.done.filter((k) => k !== key).concat(key); syncService(sc, sec, m); return; }
   if (busy || m.done.includes(key)) return;
   if (def0?.requires && !m.done.includes('act:' + def0.requires)) return;
   let def = def0, ck = null;
@@ -364,7 +364,7 @@ function drawSlots(sc, sec, m) {
   $$('[data-outcome]', sec).forEach((el) => el.classList.toggle('on', !!m.outcome && el.dataset.outcome === m.outcome.id && !busy));
   $$('[data-outcome]', sec).forEach((el) => el.classList.toggle('second-done', !!m.outcome?.second && el.dataset.outcome === m.outcome.id));
   $$('[data-second]', sec).forEach((b) => { const live = !!m.outcome && !m.outcome.second && !busy && (!b.dataset.needs || !!m.outcome.opened); b.classList.toggle('primary', live); b.disabled = !live; });
-  const grid = $('[data-grid]', sec); if (grid) grid.textContent = P.grid ? `${t('s.rezultat.gridPhrase')}: ${UX.gridWords(P.grid, D.strings['ui.grid.hit'], D.strings['ui.grid.miss']) || P.grid}` : '';
+  const grid = $('[data-grid]', sec); if (grid) grid.textContent = P.grid ? `${t('s.rezultat.gridPhrase')}: ${UX.phraseWords(P.grid, grid.dataset) || P.grid}` : '';
   syncService(sc, sec, m);
   if (ns >= 0 && sec.contains(document.activeElement) && document.activeElement.matches('[data-tile]')) $(`[data-slot="${ns}"] [data-tile]`, sec)?.focus();
 }
@@ -410,7 +410,7 @@ function give(sc, sec, m, { solved = false } = {}) {
     else if (solved && P.clean !== 'erased') P.clean = 'solved';
   }
   if (!win && !solved && !oc.second) m.fails++;
-  if (!oc.second) P.grid = (P.grid || '') + (win ? '■' : '□');
+  if (!oc.second) P.grid = (P.grid || '') + (win ? solved ? '▣' : '■' : '□');
   if (win && !oc.second) P.won = true;
   if (win) P.short = m.fill.map((f, i) => t(sc.slots[i].tiles.find((x) => x.id === f).label)).join(' ');
   save();
@@ -434,7 +434,7 @@ function secondMove(sc, sec, m, { solved = false } = {}) {
   const end = D.states[oc.second.state], win = isWin(end, sc.win);
   m.outcome = { id: oc.id, win, second: true };
   if (D.eveningWord && erased(end, D.eveningWord)) P.clean = 'erased';
-  P.grid = (P.grid || '') + (win ? '■' : '□');
+  P.grid = (P.grid || '') + (win ? solved ? '▣' : '■' : '□');
   if (win) P.won = true;
   if (win) P.short = m.fill.map((f, i) => t(sc.slots[i].tiles.find((x) => x.id === f).label)).join(' ');
   save();
@@ -478,8 +478,8 @@ function fillResult(sc, sec) {
   $$('[data-summary]', sec).forEach((p) => { p.hidden = $('[data-summary="none"]', sec) ? (p.dataset.summary === 'none') === !!P.won : p.dataset.summary !== 'won'; });
   const bk = sc.card.betKeys || ['bet'];
   const gb = $('[data-grid-bet]', sec); if (gb) gb.textContent = bk.filter((k) => P[k]).map((k) => gw(right.includes(P[k]) ? '■' : '□')).join(' ');
-  $$('[data-gridx]', sec).forEach((b) => { const v = b.dataset.gridx.split(',').map((k) => (P.grids || {})[k] || '').join(''); b.textContent = v; b.closest('[data-gridx-wrap]').hidden = !v; });
-  const gp = $('[data-grid-phrase]', sec); if (gp) gp.textContent = gw(P.grid || '');
+  $$('[data-gridx]', sec).forEach((b) => { const v = b.dataset.gridx.split(',').map((k) => (P.grids || {})[k] || '').join(''); b.textContent = gw(v) || v; b.closest('[data-gridx-wrap]').hidden = !v; });
+  const gp = $('[data-grid-phrase]', sec); if (gp) gp.textContent = UX.phraseWords(P.grid || '', gl0?.dataset || {});
   const short = $('[data-short]', sec); if (short) { short.textContent = P.short || ''; short.hidden = !P.short; }
   $$('[data-betgrid]', sec).forEach((b) => { const [k, r] = b.dataset.betgrid.split(':'); b.textContent = P[k] ? gw(P[k] === r ? '■' : '□') : ''; b.closest('[data-betgrid-wrap]').hidden = !P[k]; });
   const gl = $('[data-gridline]', sec); if (gl) gl.hidden = !P.bet && !P.grid && !Object.values(P.grids || {}).some(Boolean) && !$('[data-betgrid-wrap]:not([hidden])', sec);
@@ -521,19 +521,6 @@ function popSite(el, files, caption, extra, keep) {
 }
 function closePop() { const p = $('[data-pop]'); if (p && !p.hidden) { p.hidden = true; popFor = null; } }
 
-function blink(sec) {
-  clearTimeout(blinkTimer);
-  const tick = () => {
-    blinkTimer = setTimeout(() => {
-      if (!document.hidden && !reduced() && cur && sectionOf(cur) === sec) {
-        const eyes = $$('.eyes', sec), e = eyes[Math.floor(Math.random() * eyes.length)];
-        if (e) { e.classList.add('blink'); setTimeout(() => e.classList.remove('blink'), 120); }
-      }
-      tick();
-    }, 2000 + Math.random() * 4000);
-  };
-  tick();
-}
 
 async function copyPhrase(sec) {
   const el = $('[data-phrase]', sec), out = $('[data-copy-out]', sec);
@@ -665,7 +652,6 @@ function boot() {
   document.addEventListener('visibilitychange', () => { if (cur) sectionOf(cur).classList.toggle('offscreen', document.hidden); });
   $$('.screen h2').forEach((h) => h.setAttribute('tabindex', '-1'));
   $$('details.picks-ans').forEach((d) => { d.open = true; });
-  $$('[data-copy-link]').forEach((a) => a.addEventListener('click', async (e) => { e.preventDefault(); await copyText(location.href); a.textContent = t('ui.menu.copied'); }));
   const h = parseHash(location.hash);
   if (h?.friend) friend = h.friend;
   let id = h?.id;
@@ -677,5 +663,5 @@ function boot() {
   addEventListener('load', () => window.scrollTo(0, 0), { once: true });
 }
 boot();
-document.documentElement.classList.add('gt-ready');
+document.documentElement.classList.add('js', 'gt-ready');
 setTimeout(() => import('./helper.js').then((h) => h.init({ t, SC, M, sectionOf, isReady, cur: () => cur })).catch(() => { }), 400);

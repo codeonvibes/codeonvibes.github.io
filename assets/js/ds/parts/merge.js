@@ -2,7 +2,7 @@ import { K, W2, W3, SK, LN, HT, TX, MT, rr, esc, f1, SQ, POP } from '../svg.js';
 import { heroSvg } from '../heroes.js';
 import { wrapHand, handWidth } from '../book.js';
 import * as G from '../../engine/git-sim.js';
-import { PARTS, pinShape } from '../scene.js';
+import { PARTS, pinShape, svgA11y } from '../scene.js';
 
 const W = 420;
 const subj = (m) => String(m || '').split('\n')[0];
@@ -34,7 +34,7 @@ export function mgraphLayout(spec, state, t) {
 export function mgraphView(spec, state, t, opt = {}) {
   const H = 172, F = H - 8;
   let g = LN(`M0 ${F} Q${W / 2} ${F - 3} ${W} ${F + 1}`, K.ink, W3);
-  if (!state) return `<svg class="strip" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.aria || '')}">${g}</svg>`;
+  if (!state) return `<svg class="strip" viewBox="0 0 ${W} ${H}" ${svgA11y(opt.aria, g)}>${g}</svg>`;
   const M = spec.mgraph || {}, tap = spec.tap || {}, marks = spec.marks || {};
   const { list, label } = mgraphLayout(spec, state, t);
   const byHash = Object.fromEntries(list.map((c) => [c.hash, c]));
@@ -87,7 +87,7 @@ export function mgraphView(spec, state, t, opt = {}) {
       SK(rr(sx + 10, sy + 4, 24, 22, 5), K.paper, W2) + TX(sx + 22, sy + 21, rows[0].y.trim() || rows[0].x, 18, 'middle', K.ink, 'b') + MT(sx + 22, sy - 10, rows[0].path, 18, 'middle');
     desk = d.tap ? tapG(d.tap, marks[d.tap], d.label ? t(d.label) : rows[0].path, body, `<rect x="${sx - 14}" y="${sy - 30}" width="72" height="84" style="fill:transparent"/>`) : body;
   }
-  return `<svg class="strip" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.aria || '')}">${g}${edges}${dots}${names}${pin}${desk}</svg>`;
+  return `<svg class="strip" viewBox="0 0 ${W} ${H}" ${svgA11y(opt.aria, g + edges + dots + names + pin + desk)}>${g}${edges}${dots}${names}${pin}${desk}</svg>`;
 }
 
 const lumOf = (hex) => {
@@ -135,7 +135,7 @@ export function pageView(spec, state, t, opt = {}) {
   }
   scr += SK(`M${x - 12} ${y + sh} H${x + w + 12} L${x + w + 24} ${y + sh + 12} H${x - 24} Z`, K.fill, W2);
   g += tap ? tapG(tap, false, t(P.label || 'scene.page.open'), scr, `<rect x="${x - 6}" y="${y - 4}" width="${w + 12}" height="${sh + 18}" style="fill:transparent"/>`) : `<g class="${closed ? '' : 'ev fade'}">${scr}</g>`;
-  return `<svg class="strip" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.aria || '')}">${g}</svg>`;
+  return `<svg class="strip" viewBox="0 0 ${W} ${H}" ${svgA11y(opt.aria, g)}>${g}</svg>`;
 }
 
 export function pairView(spec, t, opt = {}) {
@@ -153,7 +153,7 @@ export function pairView(spec, t, opt = {}) {
     if (a.say) g += `<g class="ev fade">${bub(flip ? W - 8 : 8, t(a.say), ax + (flip ? 8 : -8), !flip)}</g>`;
   });
   if (spec.hero) g += `<g transform="translate(${W / 2} ${F}) scale(.6)">${heroSvg(spec.hero + (opt.focus ? ':boil' : ''))}</g>`;
-  return `<svg class="strip" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opt.aria || '')}">${g}</svg>`;
+  return `<svg class="strip" viewBox="0 0 ${W} ${H}" ${svgA11y(opt.aria, g)}>${g}</svg>`;
 }
 
 export function conflictView(spec, state, t, opt = {}) {

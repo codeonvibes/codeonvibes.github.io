@@ -1,6 +1,6 @@
 import { K, W1, W2, W3, f1, P, SK, LN, H, HT, TX, MT, CI, rr, esc, SQ } from './svg.js';
 import { heroSvg } from './heroes.js';
-import { bookClosed, bookOpen, BOOK_W, handWidth, wrapHand } from './book.js';
+import { bookClosed, bookOpen, bookOpenHeight, BOOK_W, handWidth, wrapHand } from './book.js';
 import { branchGrow, sheetsPending, sheetsFade, stampHit, NAME_DX } from './branch.js';
 import { heroTag } from './tag.js';
 import * as G from '../engine/git-sim.js';
@@ -528,7 +528,8 @@ export function worldStrip(spec, state, t, opt = {}) {
   if (total > STRIP.w) throw new Error(`полоса мира шире ${STRIP.w}: ${parts.join('+')} = ${total}`);
   const cloudG = !!spec.cloud && parts.includes('graph'), cloudL = !!spec.cloudTop && parts.includes('laptop');
   const altL = cloudG || !!spec.altLabels, tallG = parts.includes('graph') && !!spec.altLabels && !spec.word;
-  const H = parts.includes('papers') ? papersHeight(spec, state, t) : cloudG || tallG ? 200 : cloudL ? 214 : STRIP.h;
+  const H0 = parts.includes('papers') ? papersHeight(spec, state, t) : cloudG || tallG ? 200 : cloudL ? 214 : STRIP.h;
+  const H = parts.includes('book') && spec.bookLines ? Math.max(H0, bookOpenHeight((spec.bookRules || [spec.bookRule || 's.kommit.rule']).map(t), spec.bookWide ? BOOK_W.wide : BOOK_W.open) + 24) : H0;
   const F = H - 8, tap = spec.tap || {};
   const xs = {}; parts.reduce((x, k) => { xs[k] = x; return x + width(k) + 8; }, 0);
   const fresh = commits.some((c) => c.fresh);
@@ -634,7 +635,7 @@ export function heroStage(specs, opt = {}) {
   return `<svg class="stage" viewBox="0 0 ${w} ${h}" ${svgA11y(opt.aria, g)}>${g}</svg>`;
 }
 
-function svgA11y(aria, body) {
+export function svgA11y(aria, body) {
   const label = aria ? ` aria-label="${esc(aria)}"` : '';
   if (body.includes('data-tap')) return `role="group"${label}`;
   return aria ? `role="img"${label}` : 'aria-hidden="true"';

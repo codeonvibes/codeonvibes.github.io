@@ -75,6 +75,7 @@ export function miss(sec, text) {
   if (r.top < 0 || r.bottom > innerHeight) out.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
 }
 
+export const phraseWords = (x, d) => (!d.hit || !x ? x : x[0] === '■' ? d.hit : x.includes('■') ? d.later : x.includes('▣') ? d.solved : d.miss);
 export function gridWords(s, hit, missW) {
   if (!hit) return s;
   return [...String(s || '')].map((c) => (c === '■' ? hit : c === '□' ? missW : '')).filter(Boolean).join(', ');

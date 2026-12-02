@@ -1,4 +1,5 @@
 import { helperPose } from '../ds/helper.js';
+import { initLate } from './late.js';
 
 const MODES = ['move', 'bet', 'tiles', 'steps'];
 const ST = {
@@ -14,6 +15,7 @@ const BODY = { happy: 'jump', wake: 'fright', shrug: 'sink', clap: 'hop' };
 const IDLE = ['look', 'blink', 'coffee', 'book', 'yawn', 'scratch', 'glasses', 'typing'];
 
 export function init({ t, SC, M, sectionOf, isReady, cur: at }) {
+  initLate({ t, SC, M, cur: at });
   const now = () => { const sc = SC.get(at()), m = M(at()); return { sc, m, sec: sectionOf(at()), ready: isReady(sc, m) }; };
   const reduced = matchMedia('(prefers-reduced-motion: reduce)'), phone = matchMedia('(max-width: 760px)');
   const box = document.createElement('div');
@@ -88,7 +90,7 @@ export function init({ t, SC, M, sectionOf, isReady, cur: at }) {
     if (say.hidden) { if (!list.length) { list = lines(); i = 0; } open(); return; }
     if (i < list.length - 1) { i++; open(); } else { close(); i = 0; list = []; }
   });
-  document.addEventListener('click', (e) => { if (!box.contains(e.target)) close(); });
+  document.addEventListener('click', (e) => { if (!e.composedPath().includes(box)) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
   for (const ev of ['pointerdown', 'keydown', 'scroll']) addEventListener(ev, awake, { passive: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); });

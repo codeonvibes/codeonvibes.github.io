@@ -55,7 +55,7 @@ export function langSwitch(alts, current, ui) {
     `<a href="${esc(a.href)}" hreflang="${a.locale}" lang="${a.locale}"${a.locale === current ? ' aria-current="true"' : ''}>${a.locale.toUpperCase()}</a>`).join('') + `</nav>`;
 }
 export function frame({ ui, title, homeHref, progress = 0, alts = [], locale, menu = '' }) {
-  return `<header class="frame"><a class="back" href="#" data-back aria-label="${esc(ui.back)}" aria-disabled="true">&lt;</a>` +
+  return `<header class="frame"><a class="back" href="#" data-back aria-label="${esc(ui.back)}" aria-disabled="true" data-hub="${esc(homeHref)}" data-hub-l="${esc(ui.hub || '')}">&lt;</a>` +
     `<div class="title"><h1 class="chh"><a class="chname" href="${esc(homeHref)}" data-menu-toggle aria-haspopup="true">${esc(title)}</a></h1>` +
     `<div class="bar" role="progressbar" aria-label="${esc(ui.progress)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progress}"><i style="--p:${progress}%"></i></div></div>` +
     langSwitch(alts, locale, ui) + themeToggle(ui) + `</header>` +

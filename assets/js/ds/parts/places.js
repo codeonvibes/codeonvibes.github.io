@@ -2,7 +2,7 @@ import { K, W2, W3, SK, LN, HT, TX, MT, H as HATCH, rr, esc, f1 } from '../svg.j
 import { heroSvg } from '../heroes.js';
 import { handWidth, wrapHand } from '../book.js';
 import * as G from '../../engine/git-sim.js';
-import { PARTS } from '../scene.js';
+import { PARTS, svgA11y } from '../scene.js';
 
 const W = 420, LW = 160, X0 = 196, STEP = 66, GAP = 10, HAND = 24;
 const monoW = (s) => String(s).length * 0.6 * 18;
@@ -119,12 +119,12 @@ function lineRow(row, G0, top, spec, t, opt) {
 
 export function placesView(spec, state, t, opt = {}) {
   const P = spec.places || {}, S = opt.states || {};
-  const aria = esc(opt.aria || '');
+  const aria = opt.aria || '';
   if (P.hero) {
     const m = miniLaptop(232, 24, state?.work, { drowned: !!P.drowned });
     const H = Math.max(190, 24 + m.h + 8), F = H - 8;
     const g = LN(`M0 ${F} Q${W / 2} ${F - 3} ${W} ${F + 1}`, K.ink, W3) + `<g transform="translate(110 ${F}) scale(.6)">${heroSvg(P.hero + (opt.focus ? ':boil' : ''))}</g>` + m.g;
-    return `<svg class="strip places" viewBox="0 0 ${W} ${H}" role="img" aria-label="${aria}">${g}</svg>`;
+    return `<svg class="strip places" viewBox="0 0 ${W} ${H}" ${svgA11y(aria, g)}>${g}</svg>`;
   }
   const rows = [];
   const gh = P.gh !== false && S[spec.state + '@gh'];
@@ -201,7 +201,7 @@ export function placesView(spec, state, t, opt = {}) {
     g += HT(LW / 2, agr.top + 26, t(P.agentLabel || 'scene.agentCopy'), HAND, 'middle', K.ink2) +
       `<g transform="translate(${LW / 2} ${agr.top + agr.h - 4}) scale(.42)">${heroSvg(P.agentPose || 'agent:typing')}</g>` + agr.L.g;
   }
-  return `<svg class="strip places" viewBox="0 0 ${W} ${y}" role="img" aria-label="${aria}">${g}</svg>`;
+  return `<svg class="strip places" viewBox="0 0 ${W} ${y}" ${svgA11y(aria, g)}>${g}</svg>`;
 }
 
 export function termView(spec, state, t, opt = {}) {

@@ -44,6 +44,7 @@
   "assets/js/runtime/hub-scenes.js",
   "assets/js/runtime/hub-state.js",
   "assets/js/runtime/hub.js",
+  "assets/js/runtime/late.js",
   "assets/js/runtime/page.js",
   "assets/js/runtime/progress.js",
   "assets/js/runtime/rules.js",
